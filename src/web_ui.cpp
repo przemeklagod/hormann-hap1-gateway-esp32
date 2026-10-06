@@ -1,0 +1,219 @@
+#include "web_ui.h"
+
+#include <ArduinoJson.h>
+#include <WebServer.h>
+
+#include "wifi_manager.h"
+
+namespace {
+WebServer server(80);
+
+const char *coverStateToString(hcp1::CoverState state) {
+    switch (state) {
+        case hcp1::CoverState::Open:
+            return "open";
+        case hcp1::CoverState::Closed:
+            return "closed";
+        case hcp1::CoverState::Opening:
+            return "opening";
+        case hcp1::CoverState::Closing:
+            return "closing";
+        case hcp1::CoverState::Vent:
+            return "vent";
+        case hcp1::CoverState::Stopped:
+            return "stopped";
+        default:
+            return "unknown";
+    }
+}
+
+const char kRootPage[] PROGMEM = R"HTML(
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoermann HCP1 Gateway</title>
+<style>
+body{font-family:sans-serif;max-width:480px;margin:2em auto;padding:0 1em}
+button{font-size:1em;padding:0.6em 1em;margin:0.3em 0.3em 0.3em 0}
+#state{font-size:1.3em;font-weight:bold;margin:0.5em 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:0.2em 1em}
+</style></head><body>
+<h2>Hoermann HCP1 Gateway</h2>
+<div id="state">-</div>
+<dl id="details"></dl>
+<p>
+<button onclick="cmd('open')">Open</button>
+<button onclick="cmd('close')">Close</button>
+<button onclick="cmd('impulse')">Impulse/Stop</button>
+<button onclick="cmd('vent')">Vent</button>
+<button onclick="cmd('toggle_light')">Light</button>
+</p>
+<p><a href="/config">Configuration</a></p>
+<script>
+function cmd(action){
+  fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:action})});
+}
+function refresh(){
+  fetch('/api/status').then(r=>r.json()).then(s=>{
+    document.getElementById('state').textContent = s.doorState;
+    document.getElementById('details').innerHTML =
+      '<dt>Light</dt><dd>'+s.light+'</dd>'+
+      '<dt>Error</dt><dd>'+s.error+'</dd>'+
+      '<dt>Pre-warning</dt><dd>'+s.prewarn+'</dd>'+
+      '<dt>Bus valid</dt><dd>'+s.valid+'</dd>'+
+      '<dt>Bus age (ms)</dt><dd>'+s.busAgeMs+'</dd>';
+  });
+}
+setInterval(refresh, 1000);
+refresh();
+</script></body></html>
+)HTML";
+
+const char kConfigPageTemplate[] PROGMEM = R"HTML(
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoermann HCP1 Gateway - Configuration</title>
+<style>body{font-family:sans-serif;max-width:480px;margin:2em auto;padding:0 1em}
+label{display:block;margin-top:0.8em}input{width:100%;padding:0.3em;box-sizing:border-box}
+button{margin-top:1.2em;font-size:1em;padding:0.6em 1em}</style></head><body>
+<h2>Configuration</h2>
+<form method="POST" action="/config">
+<label>WiFi SSID<input name="wifiSsid" value="%WIFI_SSID%"></label>
+<label>WiFi password<input name="wifiPassword" type="password" value="%WIFI_PASS%"></label>
+<label>MQTT host (empty disables MQTT)<input name="mqttHost" value="%MQTT_HOST%"></label>
+<label>MQTT port<input name="mqttPort" value="%MQTT_PORT%"></label>
+<label>MQTT user<input name="mqttUser" value="%MQTT_USER%"></label>
+<label>MQTT password<input name="mqttPassword" type="password" value="%MQTT_PASS%"></label>
+<label>Device ID (max 14 chars)<input name="deviceId" maxlength="14" value="%DEVICE_ID%"></label>
+<label>RS485 RX pin<input name="rs485RxPin" value="%RS485_RX%"></label>
+<label>RS485 TX pin<input name="rs485TxPin" value="%RS485_TX%"></label>
+<label>RS485 DE pin<input name="rs485DePin" value="%RS485_DE%"></label>
+<button type="submit">Save &amp; restart</button>
+</form>
+<p><a href="/">Back</a></p>
+</body></html>
+)HTML";
+
+String htmlEscape(const String &value) {
+    String out = value;
+    out.replace("&", "&amp;");
+    out.replace("\"", "&quot;");
+    out.replace("<", "&lt;");
+    return out;
+}
+}
+
+WebUi webUi;
+
+void WebUi::begin(const DeviceConfig &config, hcp1::Bus &bus) {
+    config_ = config;
+    bus_ = &bus;
+
+    server.on("/", HTTP_GET, [this]() { handleRoot(); });
+    server.on("/api/status", HTTP_GET, [this]() { handleApiStatus(); });
+    server.on("/api/command", HTTP_POST, [this]() { handleApiCommand(); });
+    server.on("/config", HTTP_GET, [this]() { handleConfigGet(); });
+    server.on("/config", HTTP_POST, [this]() { handleConfigPost(); });
+    server.begin();
+}
+
+void WebUi::loop() {
+    server.handleClient();
+
+    if (restartAtMs_ != 0 && millis() >= restartAtMs_) {
+        ESP.restart();
+    }
+}
+
+void WebUi::handleRoot() {
+    server.send_P(200, "text/html", kRootPage);
+}
+
+void WebUi::handleApiStatus() {
+    const hcp1::DoorState &state = bus_->state();
+
+    JsonDocument doc;
+    doc["doorState"] = coverStateToString(state.cover);
+    doc["light"] = state.light;
+    doc["venting"] = state.venting;
+    doc["error"] = state.error;
+    doc["prewarn"] = state.prewarn;
+    doc["optionRelay"] = state.optionRelay;
+    doc["valid"] = state.valid;
+    doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
+    doc["wifiApMode"] = wifiManager.isApMode();
+
+    String payload;
+    serializeJson(doc, payload);
+    server.send(200, "application/json", payload);
+}
+
+void WebUi::handleApiCommand() {
+    String action;
+
+    if (server.hasArg("plain")) {
+        JsonDocument doc;
+        if (deserializeJson(doc, server.arg("plain")) == DeserializationError::Ok) {
+            action = doc["action"].as<String>();
+        }
+    }
+    if (action.isEmpty() && server.hasArg("action")) {
+        action = server.arg("action");
+    }
+
+    if (action == "open") {
+        bus_->trigger(hcp1::Action::Open);
+    } else if (action == "close") {
+        bus_->trigger(hcp1::Action::Close);
+    } else if (action == "stop" || action == "impulse") {
+        bus_->trigger(hcp1::Action::Impulse);
+    } else if (action == "toggle_light") {
+        bus_->trigger(hcp1::Action::ToggleLight);
+    } else if (action == "vent") {
+        bus_->trigger(hcp1::Action::Venting);
+    } else if (action == "emergency_stop") {
+        bus_->trigger(hcp1::Action::EmergencyStop);
+    } else {
+        server.send(400, "text/plain", "unknown action");
+        return;
+    }
+
+    server.send(200, "text/plain", "ok");
+}
+
+void WebUi::handleConfigGet() {
+    DeviceConfig current = configStore.load();
+    String page = kConfigPageTemplate;
+    page.replace("%WIFI_SSID%", htmlEscape(current.wifiSsid));
+    page.replace("%WIFI_PASS%", htmlEscape(current.wifiPassword));
+    page.replace("%MQTT_HOST%", htmlEscape(current.mqttHost));
+    page.replace("%MQTT_PORT%", String(current.mqttPort));
+    page.replace("%MQTT_USER%", htmlEscape(current.mqttUser));
+    page.replace("%MQTT_PASS%", htmlEscape(current.mqttPassword));
+    page.replace("%DEVICE_ID%", htmlEscape(current.deviceId));
+    page.replace("%RS485_RX%", String(current.rs485RxPin));
+    page.replace("%RS485_TX%", String(current.rs485TxPin));
+    page.replace("%RS485_DE%", String(current.rs485DePin));
+    server.send(200, "text/html", page);
+}
+
+void WebUi::handleConfigPost() {
+    DeviceConfig updated = configStore.load();
+    updated.wifiSsid = server.arg("wifiSsid");
+    updated.wifiPassword = server.arg("wifiPassword");
+    updated.mqttHost = server.arg("mqttHost");
+    int mqttPort = server.arg("mqttPort").toInt();
+    if (mqttPort > 0) {
+        updated.mqttPort = mqttPort;
+    }
+    updated.mqttUser = server.arg("mqttUser");
+    updated.mqttPassword = server.arg("mqttPassword");
+    updated.deviceId = server.arg("deviceId").substring(0, 14);
+    updated.rs485RxPin = server.arg("rs485RxPin").toInt();
+    updated.rs485TxPin = server.arg("rs485TxPin").toInt();
+    updated.rs485DePin = server.arg("rs485DePin").toInt();
+
+    configStore.save(updated);
+
+    server.send(200, "text/html", "<p>Saved. Restarting&hellip;</p>");
+    restartAtMs_ = millis() + 1000;
+}

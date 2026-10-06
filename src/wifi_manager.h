@@ -1,0 +1,21 @@
+#pragma once
+
+#include <Arduino.h>
+
+#include "config_store.h"
+
+class WifiManager {
+public:
+    void begin(const DeviceConfig &config);
+    void loop();
+    bool isConnected() const;
+    bool isApMode() const { return apMode_; }
+    String apSsid() const { return apSsid_; }
+
+private:
+    bool apMode_ = false;
+    String apSsid_;
+    uint32_t lastReconnectAttempt_ = 0;
+};
+
+extern WifiManager wifiManager;

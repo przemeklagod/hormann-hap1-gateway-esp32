@@ -1,0 +1,247 @@
+#include "mqtt_client.h"
+
+#include <ArduinoJson.h>
+#include <PubSubClient.h>
+#include <WiFi.h>
+
+namespace {
+WiFiClient wifiClient;
+PubSubClient pubsub(wifiClient);
+constexpr uint32_t kReconnectIntervalMs = 5000;
+constexpr uint32_t kStatePublishIntervalMs = 2000;
+
+const char *coverStateToString(hcp1::CoverState state) {
+    switch (state) {
+        case hcp1::CoverState::Open:
+            return "open";
+        case hcp1::CoverState::Closed:
+            return "closed";
+        case hcp1::CoverState::Opening:
+            return "opening";
+        case hcp1::CoverState::Closing:
+            return "closing";
+        case hcp1::CoverState::Vent:
+            return "vent";
+        case hcp1::CoverState::Stopped:
+            return "stopped";
+        default:
+            return "unknown";
+    }
+}
+
+void onMessageTrampoline(char *topic, uint8_t *payload, unsigned int length);
+}
+
+MqttClient mqttClient;
+
+void MqttClient::begin(const DeviceConfig &config, hcp1::Bus &bus) {
+    config_ = config;
+    bus_ = &bus;
+    base_ = "hormann/" + config_.deviceId + "/";
+
+    if (config_.mqttHost.isEmpty()) {
+        return;
+    }
+
+    pubsub.setServer(config_.mqttHost.c_str(), config_.mqttPort);
+    pubsub.setCallback(onMessageTrampoline);
+}
+
+void MqttClient::loop() {
+    if (config_.mqttHost.isEmpty() || WiFi.status() != WL_CONNECTED) {
+        return;
+    }
+
+    if (!pubsub.connected()) {
+        if (millis() - lastReconnectAttempt_ >= kReconnectIntervalMs) {
+            lastReconnectAttempt_ = millis();
+            reconnect();
+        }
+        return;
+    }
+
+    pubsub.loop();
+
+    if (!discoverySent_) {
+        publishDiscovery();
+        discoverySent_ = true;
+    }
+
+    if (millis() - lastPublishMs_ >= kStatePublishIntervalMs) {
+        lastPublishMs_ = millis();
+        publishState(false);
+    }
+}
+
+void MqttClient::reconnect() {
+    String clientId = "hcpgw-" + config_.deviceId;
+    String availTopic = base_ + "availability";
+
+    bool ok;
+    if (config_.mqttUser.isEmpty()) {
+        ok = pubsub.connect(clientId.c_str(), availTopic.c_str(), 0, true, "offline");
+    } else {
+        ok = pubsub.connect(clientId.c_str(), config_.mqttUser.c_str(), config_.mqttPassword.c_str(),
+                             availTopic.c_str(), 0, true, "offline");
+    }
+
+    if (!ok) {
+        return;
+    }
+
+    pubsub.publish(availTopic.c_str(), "online", true);
+    pubsub.subscribe((base_ + "command").c_str());
+    pubsub.subscribe((base_ + "command/light").c_str());
+    pubsub.subscribe((base_ + "command/vent").c_str());
+    pubsub.subscribe((base_ + "command/impulse").c_str());
+    discoverySent_ = false;
+    lastCover_ = hcp1::CoverState::Unknown;
+}
+
+void MqttClient::publishState(bool force) {
+    const hcp1::DoorState &state = bus_->state();
+
+    bool changed = force || state.cover != lastCover_ || state.light != lastLight_ ||
+                   state.error != lastError_ || state.prewarn != lastPrewarn_;
+    if (!changed) {
+        return;
+    }
+    lastCover_ = state.cover;
+    lastLight_ = state.light;
+    lastError_ = state.error;
+    lastPrewarn_ = state.prewarn;
+
+    JsonDocument doc;
+    doc["doorState"] = coverStateToString(state.cover);
+    doc["light"] = state.light;
+    doc["venting"] = state.venting;
+    doc["error"] = state.error;
+    doc["prewarn"] = state.prewarn;
+    doc["optionRelay"] = state.optionRelay;
+    doc["valid"] = state.valid;
+    doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
+
+    String payload;
+    serializeJson(doc, payload);
+    pubsub.publish((base_ + "state").c_str(), payload.c_str(), true);
+}
+
+void MqttClient::publishDiscovery() {
+    String availTopic = base_ + "availability";
+    String stateTopic = base_ + "state";
+    String id = config_.deviceId;
+
+    JsonDocument device;
+    device["identifiers"][0] = id;
+    device["name"] = "Hoermann " + id;
+    device["manufacturer"] = "Hoermann";
+    device["model"] = "HCP1 Gateway (ESP32)";
+
+    {
+        JsonDocument doc;
+        doc["name"] = "Door";
+        doc["unique_id"] = id + "_cover";
+        doc["device_class"] = "garage";
+        doc["command_topic"] = base_ + "command";
+        doc["state_topic"] = stateTopic;
+        doc["availability_topic"] = availTopic;
+        doc["payload_open"] = "OPEN";
+        doc["payload_close"] = "CLOSE";
+        doc["payload_stop"] = "STOP";
+        doc["state_open"] = "open";
+        doc["state_closed"] = "closed";
+        doc["state_opening"] = "opening";
+        doc["state_closing"] = "closing";
+        doc["state_stopped"] = "stopped";
+        doc["value_template"] = "{{ 'open' if value_json.doorState == 'vent' else value_json.doorState }}";
+        doc["device"] = device;
+        String payload;
+        serializeJson(doc, payload);
+        pubsub.publish(("homeassistant/cover/" + id + "/config").c_str(), payload.c_str(), true);
+    }
+    {
+        JsonDocument doc;
+        doc["name"] = "Light";
+        doc["unique_id"] = id + "_light";
+        doc["command_topic"] = base_ + "command/light";
+        doc["state_topic"] = stateTopic;
+        doc["availability_topic"] = availTopic;
+        doc["payload_on"] = "ON";
+        doc["payload_off"] = "OFF";
+        doc["state_on"] = "True";
+        doc["state_off"] = "False";
+        doc["value_template"] = "{{ value_json.light }}";
+        doc["device"] = device;
+        String payload;
+        serializeJson(doc, payload);
+        pubsub.publish(("homeassistant/switch/" + id + "_light/config").c_str(), payload.c_str(), true);
+    }
+    {
+        JsonDocument doc;
+        doc["name"] = "Ventilation position";
+        doc["unique_id"] = id + "_vent";
+        doc["command_topic"] = base_ + "command/vent";
+        doc["payload_press"] = "PRESS";
+        doc["availability_topic"] = availTopic;
+        doc["device"] = device;
+        String payload;
+        serializeJson(doc, payload);
+        pubsub.publish(("homeassistant/button/" + id + "_vent/config").c_str(), payload.c_str(), true);
+    }
+    {
+        JsonDocument doc;
+        doc["name"] = "Error";
+        doc["unique_id"] = id + "_error";
+        doc["device_class"] = "problem";
+        doc["state_topic"] = stateTopic;
+        doc["availability_topic"] = availTopic;
+        doc["payload_on"] = "True";
+        doc["payload_off"] = "False";
+        doc["value_template"] = "{{ value_json.error }}";
+        doc["device"] = device;
+        String payload;
+        serializeJson(doc, payload);
+        pubsub.publish(("homeassistant/binary_sensor/" + id + "_error/config").c_str(), payload.c_str(), true);
+    }
+}
+
+void MqttClient::onMessage(char *topic, uint8_t *payload, unsigned int length) {
+    String topicStr(topic);
+    String payloadStr;
+    payloadStr.reserve(length);
+    for (unsigned int i = 0; i < length; i++) {
+        payloadStr += static_cast<char>(payload[i]);
+    }
+    payloadStr.toUpperCase();
+
+    if (topicStr == base_ + "command") {
+        if (payloadStr == "OPEN") {
+            bus_->trigger(hcp1::Action::Open);
+        } else if (payloadStr == "CLOSE") {
+            bus_->trigger(hcp1::Action::Close);
+        } else if (payloadStr == "STOP") {
+            bus_->trigger(hcp1::Action::Impulse);
+        }
+    } else if (topicStr == base_ + "command/light") {
+        // The bus only exposes a toggle, not independent on/off, so only
+        // actually toggle when the requested state differs from the last
+        // broadcast light state.
+        bool lightOn = bus_->state().light;
+        if (payloadStr == "TOGGLE" || (payloadStr == "ON" && !lightOn) ||
+            (payloadStr == "OFF" && lightOn)) {
+            bus_->trigger(hcp1::Action::ToggleLight);
+        }
+    } else if (topicStr == base_ + "command/vent") {
+        bus_->trigger(hcp1::Action::Venting);
+    } else if (topicStr == base_ + "command/impulse") {
+        bus_->trigger(hcp1::Action::Impulse);
+    }
+
+    publishState(true);
+}
+
+namespace {
+void onMessageTrampoline(char *topic, uint8_t *payload, unsigned int length) {
+    mqttClient.onMessage(topic, payload, length);
+}
+}

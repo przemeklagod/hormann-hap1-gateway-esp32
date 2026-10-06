@@ -1,0 +1,55 @@
+#include "config_store.h"
+
+#include <Preferences.h>
+
+namespace {
+constexpr const char *kNamespace = "hcpgw";
+}
+
+ConfigStore configStore;
+
+void ConfigStore::begin() {
+    // Nothing to do: Preferences opens/closes its own namespace per call so
+    // concurrent access from the web UI and the main loop stays safe.
+}
+
+DeviceConfig ConfigStore::load() {
+    DeviceConfig config;
+    Preferences prefs;
+    prefs.begin(kNamespace, true);
+    config.wifiSsid = prefs.getString("wifiSsid", config.wifiSsid);
+    config.wifiPassword = prefs.getString("wifiPass", config.wifiPassword);
+    config.mqttHost = prefs.getString("mqttHost", config.mqttHost);
+    config.mqttPort = prefs.getUShort("mqttPort", config.mqttPort);
+    config.mqttUser = prefs.getString("mqttUser", config.mqttUser);
+    config.mqttPassword = prefs.getString("mqttPass", config.mqttPassword);
+    config.deviceId = prefs.getString("deviceId", config.deviceId);
+    config.rs485RxPin = prefs.getInt("rs485Rx", config.rs485RxPin);
+    config.rs485TxPin = prefs.getInt("rs485Tx", config.rs485TxPin);
+    config.rs485DePin = prefs.getInt("rs485De", config.rs485DePin);
+    prefs.end();
+    return config;
+}
+
+void ConfigStore::save(const DeviceConfig &config) {
+    Preferences prefs;
+    prefs.begin(kNamespace, false);
+    prefs.putString("wifiSsid", config.wifiSsid);
+    prefs.putString("wifiPass", config.wifiPassword);
+    prefs.putString("mqttHost", config.mqttHost);
+    prefs.putUShort("mqttPort", config.mqttPort);
+    prefs.putString("mqttUser", config.mqttUser);
+    prefs.putString("mqttPass", config.mqttPassword);
+    prefs.putString("deviceId", config.deviceId);
+    prefs.putInt("rs485Rx", config.rs485RxPin);
+    prefs.putInt("rs485Tx", config.rs485TxPin);
+    prefs.putInt("rs485De", config.rs485DePin);
+    prefs.end();
+}
+
+void ConfigStore::reset() {
+    Preferences prefs;
+    prefs.begin(kNamespace, false);
+    prefs.clear();
+    prefs.end();
+}
