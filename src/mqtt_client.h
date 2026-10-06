@@ -10,11 +10,14 @@ public:
     void begin(const DeviceConfig &config, hcp1::Bus &bus);
     void loop();
 
+    // Public only so the PubSubClient callback trampoline (a free function,
+    // not a member) can reach it.
+    void onMessage(char *topic, uint8_t *payload, unsigned int length);
+
 private:
     void reconnect();
     void publishState(bool force);
     void publishDiscovery();
-    void onMessage(char *topic, uint8_t *payload, unsigned int length);
 
     DeviceConfig config_;
     hcp1::Bus *bus_ = nullptr;
