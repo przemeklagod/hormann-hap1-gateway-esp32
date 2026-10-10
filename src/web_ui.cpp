@@ -70,6 +70,9 @@ button{margin-top:1.2em;font-size:1em;padding:0.6em 1em}</style></head><body>
 <label>RS485 DE pin<input name="rs485DePin" value="%RS485_DE%"></label>
 <button type="submit">Save &amp; restart</button>
 </form>
+<form method="POST" action="/config/reset" onsubmit="return confirm('Erase all saved WiFi/MQTT settings and restart into AP mode?');">
+<button type="submit">Factory reset</button>
+</form>
 <p><a href="/">Back</a></p>
 </body></html>
 )HTML";
@@ -94,6 +97,7 @@ void WebUi::begin(const DeviceConfig &config, hcp1::Bus &bus) {
     server.on("/api/command", HTTP_POST, [this]() { handleApiCommand(); });
     server.on("/config", HTTP_GET, [this]() { handleConfigGet(); });
     server.on("/config", HTTP_POST, [this]() { handleConfigPost(); });
+    server.on("/config/reset", HTTP_POST, [this]() { handleConfigReset(); });
     server.begin();
 }
 
@@ -196,5 +200,11 @@ void WebUi::handleConfigPost() {
     configStore.save(updated);
 
     server.send(200, "text/html", "<p>Saved. Restarting&hellip;</p>");
+    restartAtMs_ = millis() + 1000;
+}
+
+void WebUi::handleConfigReset() {
+    configStore.reset();
+    server.send(200, "text/html", "<p>Factory reset. Restarting into AP mode&hellip;</p>");
     restartAtMs_ = millis() + 1000;
 }

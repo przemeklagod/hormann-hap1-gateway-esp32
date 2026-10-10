@@ -16,6 +16,7 @@ private:
     void handleApiCommand();
     void handleConfigGet();
     void handleConfigPost();
+    void handleConfigReset();
 
     DeviceConfig config_;
     hcp1::Bus *bus_ = nullptr;
