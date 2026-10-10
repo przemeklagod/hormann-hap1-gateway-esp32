@@ -12,9 +12,11 @@ struct DeviceConfig {
     // Keep at or below 14 chars: it is used verbatim in MQTT topics and HA
     // discovery unique_ids.
     String deviceId = "hormann-gw";
-    int rs485RxPin = 16;
-    int rs485TxPin = 17;
-    int rs485DePin = 4;
+    // Matches the dev board wiring: RS485 transceiver RO->GPIO5, DI->GPIO19,
+    // DE+RE tied together ->GPIO18.
+    int rs485RxPin = 5;
+    int rs485TxPin = 19;
+    int rs485DePin = 18;
 };
 
 class ConfigStore {

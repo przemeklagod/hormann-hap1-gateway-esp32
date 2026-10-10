@@ -65,7 +65,7 @@ as the response to the next status request and then reset automatically:
   directly into it.
 
 Default GPIOs (changeable in the web UI under **Configuration**, stored in
-flash): RX = GPIO16, TX = GPIO17, DE = GPIO4.
+flash): RX = GPIO5, TX = GPIO19, DE = GPIO18.
 
 ## Building and flashing
 
