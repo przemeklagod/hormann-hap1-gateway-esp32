@@ -10,25 +10,6 @@ PubSubClient pubsub(wifiClient);
 constexpr uint32_t kReconnectIntervalMs = 5000;
 constexpr uint32_t kStatePublishIntervalMs = 2000;
 
-const char *coverStateToString(hcp1::CoverState state) {
-    switch (state) {
-        case hcp1::CoverState::Open:
-            return "open";
-        case hcp1::CoverState::Closed:
-            return "closed";
-        case hcp1::CoverState::Opening:
-            return "opening";
-        case hcp1::CoverState::Closing:
-            return "closing";
-        case hcp1::CoverState::Vent:
-            return "vent";
-        case hcp1::CoverState::Stopped:
-            return "stopped";
-        default:
-            return "unknown";
-    }
-}
-
 void onMessageTrampoline(char *topic, uint8_t *payload, unsigned int length);
 }
 
@@ -112,7 +93,7 @@ void MqttClient::publishState(bool force) {
     lastPrewarn_ = state.prewarn;
 
     JsonDocument doc;
-    doc["doorState"] = coverStateToString(state.cover);
+    doc["doorState"] = hcp1::toString(state.cover);
     doc["light"] = state.light;
     doc["venting"] = state.venting;
     doc["error"] = state.error;

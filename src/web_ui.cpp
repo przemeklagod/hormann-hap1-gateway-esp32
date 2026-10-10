@@ -8,25 +8,6 @@
 namespace {
 WebServer server(80);
 
-const char *coverStateToString(hcp1::CoverState state) {
-    switch (state) {
-        case hcp1::CoverState::Open:
-            return "open";
-        case hcp1::CoverState::Closed:
-            return "closed";
-        case hcp1::CoverState::Opening:
-            return "opening";
-        case hcp1::CoverState::Closing:
-            return "closing";
-        case hcp1::CoverState::Vent:
-            return "vent";
-        case hcp1::CoverState::Stopped:
-            return "stopped";
-        default:
-            return "unknown";
-    }
-}
-
 const char kRootPage[] PROGMEM = R"HTML(
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -132,7 +113,7 @@ void WebUi::handleApiStatus() {
     const hcp1::DoorState &state = bus_->state();
 
     JsonDocument doc;
-    doc["doorState"] = coverStateToString(state.cover);
+    doc["doorState"] = hcp1::toString(state.cover);
     doc["light"] = state.light;
     doc["venting"] = state.venting;
     doc["error"] = state.error;

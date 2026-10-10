@@ -38,6 +38,8 @@ enum class CoverState : uint8_t {
     Stopped,
 };
 
+const char *toString(CoverState state);
+
 struct DoorState {
     bool doorOpen = false;
     bool doorClosed = false;
@@ -103,6 +105,9 @@ private:
     uint8_t txLength_ = 0;
     uint32_t txAt_ = 0;
     bool txPending_ = false;
+
+    bool loggedSlaveScan_ = false;
+    bool loggedFirstStatusRequest_ = false;
 
     DoorState state_;
 };

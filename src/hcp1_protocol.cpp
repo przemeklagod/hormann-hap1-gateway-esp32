@@ -27,6 +27,25 @@ static const uint8_t kCrcTable[256] = {
     0xDE, 0xD9, 0xD0, 0xD7, 0xC2, 0xC5, 0xCC, 0xCB, 0xE6, 0xE1, 0xE8, 0xEF, 0xFA, 0xFD, 0xF4, 0xF3,
 };
 
+const char *toString(CoverState state) {
+    switch (state) {
+        case CoverState::Open:
+            return "open";
+        case CoverState::Closed:
+            return "closed";
+        case CoverState::Opening:
+            return "opening";
+        case CoverState::Closing:
+            return "closing";
+        case CoverState::Vent:
+            return "vent";
+        case CoverState::Stopped:
+            return "stopped";
+        default:
+            return "unknown";
+    }
+}
+
 uint8_t Bus::crc8(const uint8_t *data, uint8_t length) {
     uint8_t crc = kCrcInit;
     for (uint8_t i = 0; i < length; i++) {
@@ -108,6 +127,11 @@ void Bus::receive() {
             frame[3] = ownAddress_;
             frame[4] = crc8(frame, 4);
             sendFrame(frame, 5);
+
+            if (!loggedSlaveScan_) {
+                loggedSlaveScan_ = true;
+                Serial.println("[HCP1] slave scan matched our address, answering as UAP1");
+            }
         }
     }
 
@@ -147,6 +171,11 @@ void Bus::receive() {
             pendingResponse_ = kResponseDefault;
             frame[5] = crc8(frame, 5);
             sendFrame(frame, 6);
+
+            if (!loggedFirstStatusRequest_) {
+                loggedFirstStatusRequest_ = true;
+                Serial.println("[HCP1] drive is now polling us for status - bus link is up");
+            }
         }
     }
 }
@@ -181,6 +210,8 @@ void Bus::transmitPending() {
 }
 
 void Bus::updateCoverState() {
+    CoverState previous = state_.cover;
+
     if (state_.doorOpen) {
         state_.cover = CoverState::Open;
     } else if (state_.doorClosed) {
@@ -191,6 +222,10 @@ void Bus::updateCoverState() {
         state_.cover = state_.closingDirection ? CoverState::Closing : CoverState::Opening;
     } else {
         state_.cover = CoverState::Stopped;
+    }
+
+    if (state_.cover != previous) {
+        Serial.printf("[HCP1] door state: %s -> %s\n", toString(previous), toString(state_.cover));
     }
 }
 
