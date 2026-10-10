@@ -87,6 +87,19 @@ device restarts and joins your network once saved.
 All configuration is stored in NVS (`Preferences`) - there is no config file
 to edit and no separate firmware build per feature.
 
+### Factory reset
+
+Two ways to clear saved WiFi/MQTT/pin settings and go back to the AP:
+
+- **Web UI**: the "Factory reset" button at the bottom of `/config`.
+- **EN button**: press the dev board's EN (reset) button 3 times within 2.5s
+  of each press. EN can't be read as a GPIO while held - pulling it low
+  resets the whole chip immediately - so this counts quick successive resets
+  via RTC memory instead, which survives an EN reset (the 3.3V rail never
+  drops) but is cleared by an actual power cycle. Every boot therefore pauses
+  for up to 2.5s waiting to see if another EN press follows; the serial log
+  shows `reset N/3 - press EN again...` while it does.
+
 ## MQTT
 
 Topics live under `hormann/<device_id>/`:
