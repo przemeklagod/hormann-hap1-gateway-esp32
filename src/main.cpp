@@ -24,17 +24,28 @@ void busTask(void *) {
 
 void setup() {
     Serial.begin(115200);
+    delay(200); // give the USB-UART bridge time to enumerate before we print
+    Serial.println("\n[Boot] Hormann HCP1 Gateway starting");
 
     configStore.begin();
     DeviceConfig config = configStore.load();
+    Serial.printf("[Boot] deviceId=%s rs485 rx=%d tx=%d de=%d\n", config.deviceId.c_str(),
+                  config.rs485RxPin, config.rs485TxPin, config.rs485DePin);
 
     wifiManager.begin(config);
 
     bus.begin(Serial2, config.rs485RxPin, config.rs485TxPin, config.rs485DePin);
     xTaskCreatePinnedToCore(busTask, "hcp1Bus", 4096, nullptr, configMAX_PRIORITIES - 1, &busTaskHandle, 1);
+    Serial.println("[Boot] HCP1 bus task started, waiting for drive traffic...");
 
     mqttClient.begin(config, bus);
+    Serial.println(config.mqttHost.isEmpty() ? "[Boot] MQTT disabled (no host configured)"
+                                              : "[Boot] MQTT client configured");
+
     webUi.begin(config, bus);
+    Serial.println("[Boot] Web server listening on port 80");
+
+    Serial.println("[Boot] Setup complete, entering main loop");
 }
 
 void loop() {
