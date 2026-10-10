@@ -21,31 +21,39 @@ void busTask(void *) {
     }
 }
 
-constexpr uint8_t kFactoryResetPressCount = 3;
-constexpr uint32_t kFactoryResetWindowMs = 2500;
+// Unlike EN, GPIO0 (the BOOT button) stays usable as a normal input once
+// running - it only matters to the bootloader at power-up/reset - so holding
+// it can be timed in the running firmware instead of needing a multi-reset
+// trick.
+constexpr int kBootButtonPin = 0;
+constexpr uint32_t kFactoryResetHoldMs = 5000;
 
-// EN can't be read as a GPIO while held - pulling it low resets the whole
-// chip immediately, so there's no "press duration" to measure in running
-// code. Instead this counts quick successive EN resets using RTC memory,
-// which survives an EN reset (the 3.3V rail never drops) but is zeroed by an
-// actual power cycle, so unplugging the board can't be mistaken for a press.
-RTC_DATA_ATTR uint8_t resetPressCount;
+uint32_t bootButtonPressedAtMs = 0;
+bool factoryResetFired = false;
 
-bool consumeFactoryResetRequest() {
-    resetPressCount++;
-    if (resetPressCount >= kFactoryResetPressCount) {
-        resetPressCount = 0;
-        return true;
+void checkFactoryResetButton() {
+    bool pressed = digitalRead(kBootButtonPin) == LOW;
+
+    if (!pressed) {
+        bootButtonPressedAtMs = 0;
+        factoryResetFired = false;
+        return;
     }
 
-    Serial.printf("[Boot] reset %u/%u - press EN again within %lums for factory reset\n",
-                  resetPressCount, kFactoryResetPressCount, kFactoryResetWindowMs);
-    uint32_t start = millis();
-    while (millis() - start < kFactoryResetWindowMs) {
-        delay(10);
+    if (bootButtonPressedAtMs == 0) {
+        bootButtonPressedAtMs = millis();
+        Serial.printf("[Boot] BOOT button held - keep holding %lus for factory reset\n",
+                      kFactoryResetHoldMs / 1000);
+        return;
     }
-    resetPressCount = 0;
-    return false;
+
+    if (!factoryResetFired && millis() - bootButtonPressedAtMs >= kFactoryResetHoldMs) {
+        factoryResetFired = true;
+        Serial.println("[Boot] factory reset requested via BOOT button, clearing settings");
+        configStore.reset();
+        delay(200);
+        ESP.restart();
+    }
 }
 }
 
@@ -54,12 +62,7 @@ void setup() {
     delay(200); // give the USB-UART bridge time to enumerate before we print
     Serial.println("\n[Boot] Hormann HCP1 Gateway starting");
 
-    if (consumeFactoryResetRequest()) {
-        Serial.println("[Boot] factory reset requested via EN button, clearing settings");
-        configStore.reset();
-        delay(200);
-        ESP.restart();
-    }
+    pinMode(kBootButtonPin, INPUT_PULLUP);
 
     configStore.begin();
     DeviceConfig config = configStore.load();
@@ -83,6 +86,7 @@ void setup() {
 }
 
 void loop() {
+    checkFactoryResetButton();
     wifiManager.loop();
     mqttClient.loop();
     webUi.loop();

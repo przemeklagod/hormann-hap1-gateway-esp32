@@ -92,13 +92,12 @@ to edit and no separate firmware build per feature.
 Two ways to clear saved WiFi/MQTT/pin settings and go back to the AP:
 
 - **Web UI**: the "Factory reset" button at the bottom of `/config`.
-- **EN button**: press the dev board's EN (reset) button 3 times within 2.5s
-  of each press. EN can't be read as a GPIO while held - pulling it low
-  resets the whole chip immediately - so this counts quick successive resets
-  via RTC memory instead, which survives an EN reset (the 3.3V rail never
-  drops) but is cleared by an actual power cycle. Every boot therefore pauses
-  for up to 2.5s waiting to see if another EN press follows; the serial log
-  shows `reset N/3 - press EN again...` while it does.
+- **BOOT button**: hold the dev board's BOOT button (GPIO0) for 5 seconds
+  while the device is running. Unlike EN, GPIO0 only matters to the
+  bootloader at power-up/reset - once running it's a normal input, so the
+  hold duration is simply timed in the main loop (`checkFactoryResetButton()`
+  in `src/main.cpp`), no reboot gymnastics needed. The serial log shows
+  `BOOT button held - keep holding 5s for factory reset` while timing.
 
 ## MQTT
 
