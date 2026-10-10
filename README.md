@@ -67,6 +67,19 @@ as the response to the next status request and then reset automatically:
 Default GPIOs (changeable in the web UI under **Configuration**, stored in
 flash): RX = GPIO5, TX = GPIO19, DE = GPIO18.
 
+### Optional: garage area light relay
+
+A separate relay can be wired to any free GPIO to switch garage area
+lighting (a floodlight/lamp near the door) - independent from the drive's own
+lamp relay, which HCP1 only exposes as a toggle. Set the GPIO in `/config`
+("Area light relay GPIO"); `-1` (the default) disables it entirely, and
+nothing is wired to the pin unless you set one. Most cheap 1/2-channel relay
+modules energize on a LOW signal - leave "Relay is active-low" checked for
+those, uncheck it for solid-state relays or modules that are active-high.
+Setting the pin to one already used for RS485 or the BOOT button is detected
+at boot and the relay is disabled with a warning on serial, rather than
+silently clashing with it.
+
 ## Building and flashing
 
 ```bash
@@ -111,17 +124,22 @@ Topics live under `hormann/<device_id>/`:
 | `command/light` | in | `ON`, `OFF`, `TOGGLE` |
 | `command/vent` | in | any payload triggers the vent position |
 | `command/impulse` | in | any payload triggers Impulse |
+| `command/aux_light` | in | `ON`, `OFF`, `TOGGLE` (only if the area light relay is configured) |
+
+`state` also carries `auxLight` (bool) when the area light relay is
+configured; the key is omitted entirely when it isn't.
 
 Home Assistant MQTT discovery (`homeassistant/.../config`) is published once
-per connection for a `cover`, a light `switch`, a vent `button` and an error
-`binary_sensor`.
+per connection for a `cover`, a light `switch`, a vent `button`, an error
+`binary_sensor`, and - only if its GPIO is set - an area light `switch`.
 
 ## HTTP API
 
 - `GET /api/status` - JSON door state (same shape as the MQTT `state` topic).
 - `POST /api/command` - JSON body `{"action": "open"}` or form field
   `action=open`. Valid actions: `open`, `close`, `stop` (alias for
-  `impulse`), `impulse`, `toggle_light`, `vent`, `emergency_stop`.
+  `impulse`), `impulse`, `toggle_light`, `vent`, `emergency_stop`,
+  `aux_light_on`, `aux_light_off`, `aux_light_toggle`.
 - `GET /` - status page with control buttons.
 - `GET /config` / `POST /config` - configuration form.
 

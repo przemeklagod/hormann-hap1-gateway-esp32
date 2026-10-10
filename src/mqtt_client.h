@@ -29,6 +29,7 @@ private:
     bool lastLight_ = false;
     bool lastError_ = false;
     bool lastPrewarn_ = false;
+    bool lastAuxLight_ = false;
 };
 
 extern MqttClient mqttClient;

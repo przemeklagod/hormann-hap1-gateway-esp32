@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <WebServer.h>
 
+#include "aux_light.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -27,6 +28,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:0.2em 1em}
 <button onclick="cmd('impulse')">Impulse/Stop</button>
 <button onclick="cmd('vent')">Vent</button>
 <button onclick="cmd('toggle_light')">Light</button>
+<button onclick="cmd('aux_light_toggle')">Area light</button>
 </p>
 <p><a href="/config">Configuration</a></p>
 <script>
@@ -41,7 +43,8 @@ function refresh(){
       '<dt>Error</dt><dd>'+s.error+'</dd>'+
       '<dt>Pre-warning</dt><dd>'+s.prewarn+'</dd>'+
       '<dt>Bus valid</dt><dd>'+s.valid+'</dd>'+
-      '<dt>Bus age (ms)</dt><dd>'+s.busAgeMs+'</dd>';
+      '<dt>Bus age (ms)</dt><dd>'+s.busAgeMs+'</dd>'+
+      (s.auxLightEnabled ? '<dt>Area light</dt><dd>'+s.auxLight+'</dd>' : '');
   });
 }
 setInterval(refresh, 1000);
@@ -68,6 +71,8 @@ button{margin-top:1.2em;font-size:1em;padding:0.6em 1em}</style></head><body>
 <label>RS485 RX pin<input name="rs485RxPin" value="%RS485_RX%"></label>
 <label>RS485 TX pin<input name="rs485TxPin" value="%RS485_TX%"></label>
 <label>RS485 DE pin<input name="rs485DePin" value="%RS485_DE%"></label>
+<label>Area light relay GPIO (-1 disables)<input name="auxLightPin" value="%AUX_LIGHT_PIN%"></label>
+<label><input name="auxLightActiveLow" type="checkbox" style="width:auto" %AUX_LIGHT_INV_CHECKED%> Relay is active-low (most cheap relay modules are)</label>
 <button type="submit">Save &amp; restart</button>
 </form>
 <form method="POST" action="/config/reset" onsubmit="return confirm('Erase all saved WiFi/MQTT settings and restart into AP mode?');">
@@ -126,6 +131,8 @@ void WebUi::handleApiStatus() {
     doc["valid"] = state.valid;
     doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
     doc["wifiApMode"] = wifiManager.isApMode();
+    doc["auxLightEnabled"] = auxLight.isEnabled();
+    doc["auxLight"] = auxLight.isOn();
 
     String payload;
     serializeJson(doc, payload);
@@ -157,6 +164,12 @@ void WebUi::handleApiCommand() {
         bus_->trigger(hcp1::Action::Venting);
     } else if (action == "emergency_stop") {
         bus_->trigger(hcp1::Action::EmergencyStop);
+    } else if (action == "aux_light_on") {
+        auxLight.setOn(true);
+    } else if (action == "aux_light_off") {
+        auxLight.setOn(false);
+    } else if (action == "aux_light_toggle") {
+        auxLight.toggle();
     } else {
         server.send(400, "text/plain", "unknown action");
         return;
@@ -178,6 +191,8 @@ void WebUi::handleConfigGet() {
     page.replace("%RS485_RX%", String(current.rs485RxPin));
     page.replace("%RS485_TX%", String(current.rs485TxPin));
     page.replace("%RS485_DE%", String(current.rs485DePin));
+    page.replace("%AUX_LIGHT_PIN%", String(current.auxLightPin));
+    page.replace("%AUX_LIGHT_INV_CHECKED%", current.auxLightActiveLow ? "checked" : "");
     server.send(200, "text/html", page);
 }
 
@@ -196,6 +211,10 @@ void WebUi::handleConfigPost() {
     updated.rs485RxPin = server.arg("rs485RxPin").toInt();
     updated.rs485TxPin = server.arg("rs485TxPin").toInt();
     updated.rs485DePin = server.arg("rs485DePin").toInt();
+
+    String auxPinArg = server.arg("auxLightPin");
+    updated.auxLightPin = auxPinArg.length() > 0 ? auxPinArg.toInt() : -1;
+    updated.auxLightActiveLow = server.hasArg("auxLightActiveLow");
 
     configStore.save(updated);
 

@@ -17,6 +17,12 @@ struct DeviceConfig {
     int rs485RxPin = 5;
     int rs485TxPin = 19;
     int rs485DePin = 18;
+    // Separate relay for garage area lighting, independent from the drive's
+    // own lamp (that one only exposes a toggle via the HCP1 bus). -1 disables
+    // it; most cheap 1/2-channel relay modules energize on LOW, hence
+    // auxLightActiveLow.
+    int auxLightPin = -1;
+    bool auxLightActiveLow = true;
 };
 
 class ConfigStore {

@@ -30,6 +30,8 @@ DeviceConfig ConfigStore::load() {
     config.rs485RxPin = prefs.getInt("rs485Rx", config.rs485RxPin);
     config.rs485TxPin = prefs.getInt("rs485Tx", config.rs485TxPin);
     config.rs485DePin = prefs.getInt("rs485De", config.rs485DePin);
+    config.auxLightPin = prefs.getInt("auxLightPin", config.auxLightPin);
+    config.auxLightActiveLow = prefs.getBool("auxLightInv", config.auxLightActiveLow);
     prefs.end();
     return config;
 }
@@ -47,6 +49,8 @@ void ConfigStore::save(const DeviceConfig &config) {
     prefs.putInt("rs485Rx", config.rs485RxPin);
     prefs.putInt("rs485Tx", config.rs485TxPin);
     prefs.putInt("rs485De", config.rs485DePin);
+    prefs.putInt("auxLightPin", config.auxLightPin);
+    prefs.putBool("auxLightInv", config.auxLightActiveLow);
     prefs.end();
 }
 

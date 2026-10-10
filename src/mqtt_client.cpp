@@ -4,6 +4,8 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 
+#include "aux_light.h"
+
 namespace {
 WiFiClient wifiClient;
 PubSubClient pubsub(wifiClient);
@@ -75,6 +77,7 @@ void MqttClient::reconnect() {
     pubsub.subscribe((base_ + "command/light").c_str());
     pubsub.subscribe((base_ + "command/vent").c_str());
     pubsub.subscribe((base_ + "command/impulse").c_str());
+    pubsub.subscribe((base_ + "command/aux_light").c_str());
     discoverySent_ = false;
     lastCover_ = hcp1::CoverState::Unknown;
 }
@@ -83,7 +86,8 @@ void MqttClient::publishState(bool force) {
     const hcp1::DoorState &state = bus_->state();
 
     bool changed = force || state.cover != lastCover_ || state.light != lastLight_ ||
-                   state.error != lastError_ || state.prewarn != lastPrewarn_;
+                   state.error != lastError_ || state.prewarn != lastPrewarn_ ||
+                   auxLight.isOn() != lastAuxLight_;
     if (!changed) {
         return;
     }
@@ -91,6 +95,7 @@ void MqttClient::publishState(bool force) {
     lastLight_ = state.light;
     lastError_ = state.error;
     lastPrewarn_ = state.prewarn;
+    lastAuxLight_ = auxLight.isOn();
 
     JsonDocument doc;
     doc["doorState"] = hcp1::toString(state.cover);
@@ -101,6 +106,9 @@ void MqttClient::publishState(bool force) {
     doc["optionRelay"] = state.optionRelay;
     doc["valid"] = state.valid;
     doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
+    if (auxLight.isEnabled()) {
+        doc["auxLight"] = auxLight.isOn();
+    }
 
     String payload;
     serializeJson(doc, payload);
@@ -184,6 +192,23 @@ void MqttClient::publishDiscovery() {
         serializeJson(doc, payload);
         pubsub.publish(("homeassistant/binary_sensor/" + id + "_error/config").c_str(), payload.c_str(), true);
     }
+    if (auxLight.isEnabled()) {
+        JsonDocument doc;
+        doc["name"] = "Area light";
+        doc["unique_id"] = id + "_aux_light";
+        doc["command_topic"] = base_ + "command/aux_light";
+        doc["state_topic"] = stateTopic;
+        doc["availability_topic"] = availTopic;
+        doc["payload_on"] = "ON";
+        doc["payload_off"] = "OFF";
+        doc["state_on"] = "True";
+        doc["state_off"] = "False";
+        doc["value_template"] = "{{ value_json.auxLight }}";
+        doc["device"] = device;
+        String payload;
+        serializeJson(doc, payload);
+        pubsub.publish(("homeassistant/switch/" + id + "_aux_light/config").c_str(), payload.c_str(), true);
+    }
 }
 
 void MqttClient::onMessage(char *topic, uint8_t *payload, unsigned int length) {
@@ -216,6 +241,14 @@ void MqttClient::onMessage(char *topic, uint8_t *payload, unsigned int length) {
         bus_->trigger(hcp1::Action::Venting);
     } else if (topicStr == base_ + "command/impulse") {
         bus_->trigger(hcp1::Action::Impulse);
+    } else if (topicStr == base_ + "command/aux_light") {
+        if (payloadStr == "ON") {
+            auxLight.setOn(true);
+        } else if (payloadStr == "OFF") {
+            auxLight.setOn(false);
+        } else if (payloadStr == "TOGGLE") {
+            auxLight.toggle();
+        }
     }
 
     publishState(true);

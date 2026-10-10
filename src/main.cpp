@@ -1,5 +1,6 @@
 #include <Arduino.h>
 
+#include "aux_light.h"
 #include "config_store.h"
 #include "hcp1_protocol.h"
 #include "mqtt_client.h"
@@ -74,6 +75,16 @@ void setup() {
     bus.begin(Serial2, config.rs485RxPin, config.rs485TxPin, config.rs485DePin);
     xTaskCreatePinnedToCore(busTask, "hcp1Bus", 4096, nullptr, configMAX_PRIORITIES - 1, &busTaskHandle, 1);
     Serial.println("[Boot] HCP1 bus task started, waiting for drive traffic...");
+
+    if (config.auxLightPin == kBootButtonPin || config.auxLightPin == config.rs485RxPin ||
+        config.auxLightPin == config.rs485TxPin || config.auxLightPin == config.rs485DePin) {
+        Serial.printf("[Boot] aux light GPIO%d clashes with a pin already in use, disabling it\n",
+                      config.auxLightPin);
+    } else {
+        auxLight.begin(config.auxLightPin, config.auxLightActiveLow);
+        Serial.println(auxLight.isEnabled() ? "[Boot] aux light relay configured"
+                                             : "[Boot] aux light relay disabled (no pin set)");
+    }
 
     mqttClient.begin(config, bus);
     Serial.println(config.mqttHost.isEmpty() ? "[Boot] MQTT disabled (no host configured)"
