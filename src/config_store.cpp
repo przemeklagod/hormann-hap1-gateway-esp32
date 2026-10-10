@@ -16,7 +16,10 @@ void ConfigStore::begin() {
 DeviceConfig ConfigStore::load() {
     DeviceConfig config;
     Preferences prefs;
-    prefs.begin(kNamespace, true);
+    // Read-write, not read-only: a read-only open logs a scary-looking (but
+    // harmless) "nvs_open failed: NOT_FOUND" on the very first boot, before
+    // anything has ever been saved and the namespace doesn't exist yet.
+    prefs.begin(kNamespace, false);
     config.wifiSsid = prefs.getString("wifiSsid", config.wifiSsid);
     config.wifiPassword = prefs.getString("wifiPass", config.wifiPassword);
     config.mqttHost = prefs.getString("mqttHost", config.mqttHost);
