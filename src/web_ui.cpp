@@ -1,6 +1,7 @@
 #include "web_ui.h"
 
 #include <ArduinoJson.h>
+#include <Update.h>
 #include <WebServer.h>
 
 #include "aux_light.h"
@@ -30,7 +31,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:0.2em 1em}
 <button onclick="cmd('toggle_light')">Light</button>
 <button onclick="cmd('aux_light_toggle')">Area light</button>
 </p>
-<p><a href="/config">Configuration</a></p>
+<p><a href="/config">Configuration</a> &middot; <a href="/update">Firmware update</a></p>
 <script>
 function cmd(action){
   fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:action})});
@@ -73,11 +74,30 @@ button{margin-top:1.2em;font-size:1em;padding:0.6em 1em}</style></head><body>
 <label>RS485 DE pin<input name="rs485DePin" value="%RS485_DE%"></label>
 <label>Area light relay GPIO (-1 disables)<input name="auxLightPin" value="%AUX_LIGHT_PIN%"></label>
 <label><input name="auxLightActiveLow" type="checkbox" style="width:auto" %AUX_LIGHT_INV_CHECKED%> Relay is active-low (most cheap relay modules are)</label>
+<label>Firmware update password (empty = no auth, anyone can flash)<input name="otaPassword" type="password" value="%OTA_PASS%"></label>
 <button type="submit">Save &amp; restart</button>
 </form>
 <form method="POST" action="/config/reset" onsubmit="return confirm('Erase all saved WiFi/MQTT settings and restart into AP mode?');">
 <button type="submit">Factory reset</button>
 </form>
+<p><a href="/">Back</a></p>
+</body></html>
+)HTML";
+
+const char kUpdatePage[] PROGMEM = R"HTML(
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoermann HCP1 Gateway - Firmware update</title>
+<style>body{font-family:sans-serif;max-width:480px;margin:2em auto;padding:0 1em}
+button{margin-top:1em;font-size:1em;padding:0.6em 1em}</style></head><body>
+<h2>Firmware update</h2>
+<p>Upload a <code>firmware.bin</code> built for this board. The device
+restarts automatically once the upload finishes.</p>
+<form method="POST" action="/update" enctype="multipart/form-data" onsubmit="document.getElementById('submitBtn').disabled=true; document.getElementById('status').textContent='Uploading, do not close this page...';">
+<input type="file" name="update" accept=".bin" required>
+<button id="submitBtn" type="submit">Upload</button>
+</form>
+<p id="status"></p>
 <p><a href="/">Back</a></p>
 </body></html>
 )HTML";
@@ -103,6 +123,9 @@ void WebUi::begin(const DeviceConfig &config, hcp1::Bus &bus) {
     server.on("/config", HTTP_GET, [this]() { handleConfigGet(); });
     server.on("/config", HTTP_POST, [this]() { handleConfigPost(); });
     server.on("/config/reset", HTTP_POST, [this]() { handleConfigReset(); });
+    server.on("/update", HTTP_GET, [this]() { handleUpdateGet(); });
+    server.on(
+        "/update", HTTP_POST, [this]() { handleUpdateDone(); }, [this]() { handleUpdateUpload(); });
     server.begin();
 }
 
@@ -193,6 +216,7 @@ void WebUi::handleConfigGet() {
     page.replace("%RS485_DE%", String(current.rs485DePin));
     page.replace("%AUX_LIGHT_PIN%", String(current.auxLightPin));
     page.replace("%AUX_LIGHT_INV_CHECKED%", current.auxLightActiveLow ? "checked" : "");
+    page.replace("%OTA_PASS%", htmlEscape(current.otaPassword));
     server.send(200, "text/html", page);
 }
 
@@ -215,6 +239,7 @@ void WebUi::handleConfigPost() {
     String auxPinArg = server.arg("auxLightPin");
     updated.auxLightPin = auxPinArg.length() > 0 ? auxPinArg.toInt() : -1;
     updated.auxLightActiveLow = server.hasArg("auxLightActiveLow");
+    updated.otaPassword = server.arg("otaPassword");
 
     configStore.save(updated);
 
@@ -226,4 +251,71 @@ void WebUi::handleConfigReset() {
     configStore.reset();
     server.send(200, "text/html", "<p>Factory reset. Restarting into AP mode&hellip;</p>");
     restartAtMs_ = millis() + 1000;
+}
+
+bool WebUi::isAuthorized() {
+    return config_.otaPassword.isEmpty() || server.authenticate("admin", config_.otaPassword.c_str());
+}
+
+bool WebUi::requireAuth() {
+    if (isAuthorized()) {
+        return true;
+    }
+    server.requestAuthentication();
+    return false;
+}
+
+void WebUi::handleUpdateGet() {
+    if (!requireAuth()) {
+        return;
+    }
+    server.send_P(200, "text/html", kUpdatePage);
+}
+
+void WebUi::handleUpdateUpload() {
+    HTTPUpload &upload = server.upload();
+
+    if (upload.status == UPLOAD_FILE_START) {
+        // Checked here without sending a response: we're mid-multipart-body,
+        // and responding early would confuse the server's upload state
+        // machine. The actual 401 (if any) is sent from handleUpdateDone()
+        // once the body has been fully consumed.
+        updateAuthorized_ = isAuthorized();
+        if (!updateAuthorized_) {
+            Serial.println("[OTA] update rejected: bad or missing credentials");
+            return;
+        }
+        Serial.printf("[OTA] update starting: %s\n", upload.filename.c_str());
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+            Update.printError(Serial);
+        }
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+        if (updateAuthorized_ && Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+            Update.printError(Serial);
+        }
+    } else if (upload.status == UPLOAD_FILE_END) {
+        if (updateAuthorized_) {
+            if (Update.end(true)) {
+                Serial.printf("[OTA] update successful: %u bytes\n", upload.totalSize);
+            } else {
+                Update.printError(Serial);
+            }
+        }
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+        Update.end(false);
+    }
+}
+
+void WebUi::handleUpdateDone() {
+    if (!updateAuthorized_) {
+        server.requestAuthentication();
+        return;
+    }
+
+    bool ok = !Update.hasError();
+    server.send(200, "text/html",
+                ok ? "<p>Update OK. Restarting&hellip;</p>" : "<p>Update FAILED - check the serial log.</p>");
+    if (ok) {
+        restartAtMs_ = millis() + 1000;
+    }
 }

@@ -92,6 +92,10 @@ void setup() {
 
     webUi.begin(config, bus);
     Serial.println("[Boot] Web server listening on port 80");
+    if (config.otaPassword.isEmpty()) {
+        Serial.println(
+            "[Boot] WARNING: no OTA password set - anyone who can reach /update can flash firmware");
+    }
 
     Serial.println("[Boot] Setup complete, entering main loop");
 }

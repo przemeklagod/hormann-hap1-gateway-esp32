@@ -23,6 +23,11 @@ struct DeviceConfig {
     // auxLightActiveLow.
     int auxLightPin = -1;
     bool auxLightActiveLow = true;
+    // HTTP Basic Auth password (user "admin") for the /update OTA page.
+    // Empty disables auth entirely - anyone who can reach the web UI can
+    // then flash arbitrary firmware, which matters most in the open,
+    // password-less AP fallback mode.
+    String otaPassword;
 };
 
 class ConfigStore {

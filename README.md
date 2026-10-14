@@ -142,6 +142,21 @@ per connection for a `cover`, a light `switch`, a vent `button`, an error
   `aux_light_on`, `aux_light_off`, `aux_light_toggle`.
 - `GET /` - status page with control buttons.
 - `GET /config` / `POST /config` - configuration form.
+- `GET /update` / `POST /update` - firmware update page / upload endpoint.
+
+## Firmware update over the web
+
+`/update` accepts a `.bin` built for this board (`pio run -e esp32dev`, then
+upload `.pio/build/esp32dev/firmware.bin`) via a plain HTML file upload -
+flashes it to the inactive OTA partition using the ESP32 `Update` library and
+restarts automatically once it finishes. The default partition scheme for
+`esp32dev` already has two OTA app slots, so no `partitions.csv` changes are
+needed.
+
+Set an **OTA password** in `/config` (HTTP Basic Auth, user `admin`) before
+relying on this - it's empty by default, and the AP fallback mode has no
+WiFi password at all, so anyone in range could otherwise flash arbitrary
+firmware. The device logs a warning on every boot while it's unset.
 
 ## Compatibility
 

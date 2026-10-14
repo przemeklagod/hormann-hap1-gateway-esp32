@@ -17,10 +17,16 @@ private:
     void handleConfigGet();
     void handleConfigPost();
     void handleConfigReset();
+    void handleUpdateGet();
+    void handleUpdateUpload();
+    void handleUpdateDone();
+    bool isAuthorized();
+    bool requireAuth();
 
     DeviceConfig config_;
     hcp1::Bus *bus_ = nullptr;
     uint32_t restartAtMs_ = 0;
+    bool updateAuthorized_ = false;
 };
 
 extern WebUi webUi;
