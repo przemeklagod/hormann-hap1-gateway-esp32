@@ -13,6 +13,17 @@ constexpr uint32_t kReconnectIntervalMs = 5000;
 constexpr uint32_t kStatePublishIntervalMs = 2000;
 
 void onMessageTrampoline(char *topic, uint8_t *payload, unsigned int length);
+
+// PubSubClient::publish() silently returns false (no send attempted at all)
+// if the fully-encoded packet would exceed MQTT_MAX_PACKET_SIZE - easy to
+// trip on a discovery payload with many fields and not notice, since smaller
+// payloads published right next to it keep working fine.
+void publishRetained(const String &topic, const String &payload) {
+    if (!pubsub.publish(topic.c_str(), payload.c_str(), true)) {
+        Serial.printf("[MQTT] publish failed (%u byte payload, limit %d): %s\n", payload.length(),
+                      MQTT_MAX_PACKET_SIZE, topic.c_str());
+    }
+}
 }
 
 MqttClient mqttClient;
@@ -79,7 +90,7 @@ void MqttClient::reconnect() {
     }
 
     Serial.println("[MQTT] connected");
-    pubsub.publish(availTopic.c_str(), "online", true);
+    publishRetained(availTopic, "online");
     pubsub.subscribe((base_ + "command").c_str());
     pubsub.subscribe((base_ + "command/light").c_str());
     pubsub.subscribe((base_ + "command/vent").c_str());
@@ -119,7 +130,7 @@ void MqttClient::publishState(bool force) {
 
     String payload;
     serializeJson(doc, payload);
-    pubsub.publish((base_ + "state").c_str(), payload.c_str(), true);
+    publishRetained(base_ + "state", payload);
 }
 
 void MqttClient::publishDiscovery() {
@@ -153,7 +164,7 @@ void MqttClient::publishDiscovery() {
         doc["device"] = device;
         String payload;
         serializeJson(doc, payload);
-        pubsub.publish(("homeassistant/cover/" + id + "/config").c_str(), payload.c_str(), true);
+        publishRetained("homeassistant/cover/" + id + "/config", payload);
     }
     {
         JsonDocument doc;
@@ -170,7 +181,7 @@ void MqttClient::publishDiscovery() {
         doc["device"] = device;
         String payload;
         serializeJson(doc, payload);
-        pubsub.publish(("homeassistant/switch/" + id + "_light/config").c_str(), payload.c_str(), true);
+        publishRetained("homeassistant/switch/" + id + "_light/config", payload);
     }
     {
         JsonDocument doc;
@@ -182,7 +193,7 @@ void MqttClient::publishDiscovery() {
         doc["device"] = device;
         String payload;
         serializeJson(doc, payload);
-        pubsub.publish(("homeassistant/button/" + id + "_vent/config").c_str(), payload.c_str(), true);
+        publishRetained("homeassistant/button/" + id + "_vent/config", payload);
     }
     {
         JsonDocument doc;
@@ -197,7 +208,7 @@ void MqttClient::publishDiscovery() {
         doc["device"] = device;
         String payload;
         serializeJson(doc, payload);
-        pubsub.publish(("homeassistant/binary_sensor/" + id + "_error/config").c_str(), payload.c_str(), true);
+        publishRetained("homeassistant/binary_sensor/" + id + "_error/config", payload);
     }
     if (auxLight.isEnabled()) {
         JsonDocument doc;
@@ -214,7 +225,7 @@ void MqttClient::publishDiscovery() {
         doc["device"] = device;
         String payload;
         serializeJson(doc, payload);
-        pubsub.publish(("homeassistant/switch/" + id + "_aux_light/config").c_str(), payload.c_str(), true);
+        publishRetained("homeassistant/switch/" + id + "_aux_light/config", payload);
     }
 }
 
