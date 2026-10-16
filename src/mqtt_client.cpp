@@ -60,6 +60,8 @@ void MqttClient::reconnect() {
     String clientId = "hcpgw-" + config_.deviceId;
     String availTopic = base_ + "availability";
 
+    Serial.printf("[MQTT] connecting to %s:%u...\n", config_.mqttHost.c_str(), config_.mqttPort);
+
     bool ok;
     if (config_.mqttUser.isEmpty()) {
         ok = pubsub.connect(clientId.c_str(), availTopic.c_str(), 0, true, "offline");
@@ -69,9 +71,14 @@ void MqttClient::reconnect() {
     }
 
     if (!ok) {
+        // PubSubClient state codes: -4 timeout, -3 connection lost, -2 connect
+        // failed (host/port unreachable), -1 disconnected, 1-5 broker refused
+        // (bad protocol/id/unavailable/credentials/unauthorized).
+        Serial.printf("[MQTT] connect failed, state=%d\n", pubsub.state());
         return;
     }
 
+    Serial.println("[MQTT] connected");
     pubsub.publish(availTopic.c_str(), "online", true);
     pubsub.subscribe((base_ + "command").c_str());
     pubsub.subscribe((base_ + "command/light").c_str());
@@ -209,6 +216,10 @@ void MqttClient::publishDiscovery() {
         serializeJson(doc, payload);
         pubsub.publish(("homeassistant/switch/" + id + "_aux_light/config").c_str(), payload.c_str(), true);
     }
+}
+
+bool MqttClient::isConnected() const {
+    return pubsub.connected();
 }
 
 void MqttClient::onMessage(char *topic, uint8_t *payload, unsigned int length) {

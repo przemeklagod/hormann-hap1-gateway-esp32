@@ -9,6 +9,7 @@ class MqttClient {
 public:
     void begin(const DeviceConfig &config, hcp1::Bus &bus);
     void loop();
+    bool isConnected() const;
 
     // Public only so the PubSubClient callback trampoline (a free function,
     // not a member) can reach it.

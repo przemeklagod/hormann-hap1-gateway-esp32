@@ -5,6 +5,7 @@
 #include <WebServer.h>
 
 #include "aux_light.h"
+#include "mqtt_client.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -45,6 +46,7 @@ function refresh(){
       '<dt>Pre-warning</dt><dd>'+s.prewarn+'</dd>'+
       '<dt>Bus valid</dt><dd>'+s.valid+'</dd>'+
       '<dt>Bus age (ms)</dt><dd>'+s.busAgeMs+'</dd>'+
+      '<dt>MQTT connected</dt><dd>'+s.mqttConnected+'</dd>'+
       (s.auxLightEnabled ? '<dt>Area light</dt><dd>'+s.auxLight+'</dd>' : '');
   });
 }
@@ -155,6 +157,7 @@ void WebUi::handleApiStatus() {
     doc["valid"] = state.valid;
     doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
     doc["wifiApMode"] = wifiManager.isApMode();
+    doc["mqttConnected"] = mqttClient.isConnected();
     doc["auxLightEnabled"] = auxLight.isEnabled();
     doc["auxLight"] = auxLight.isOn();
 
