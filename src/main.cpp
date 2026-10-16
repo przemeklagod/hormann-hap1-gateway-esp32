@@ -4,6 +4,7 @@
 #include "config_store.h"
 #include "hcp1_protocol.h"
 #include "mqtt_client.h"
+#include "status_led.h"
 #include "web_ui.h"
 #include "wifi_manager.h"
 
@@ -56,6 +57,26 @@ void checkFactoryResetButton() {
         ESP.restart();
     }
 }
+
+LedState currentLedState() {
+    if (bootButtonPressedAtMs != 0) {
+        return LedState::FactoryResetCountdown;
+    }
+    if (wifiManager.isApMode()) {
+        return LedState::ApMode;
+    }
+    if (!wifiManager.isConnected()) {
+        return LedState::Connecting;
+    }
+
+    const hcp1::DoorState &state = bus.state();
+    if (state.error) {
+        return LedState::BusError;
+    }
+
+    bool busFresh = state.lastUpdateMs != 0 && (millis() - state.lastUpdateMs) < 2000;
+    return busFresh ? LedState::BusOk : LedState::BusWaiting;
+}
 }
 
 void setup() {
@@ -76,14 +97,29 @@ void setup() {
     xTaskCreatePinnedToCore(busTask, "hcp1Bus", 4096, nullptr, configMAX_PRIORITIES - 1, &busTaskHandle, 1);
     Serial.println("[Boot] HCP1 bus task started, waiting for drive traffic...");
 
-    if (config.auxLightPin == kBootButtonPin || config.auxLightPin == config.rs485RxPin ||
-        config.auxLightPin == config.rs485TxPin || config.auxLightPin == config.rs485DePin) {
+    bool auxLightClash = config.auxLightPin == kBootButtonPin || config.auxLightPin == config.rs485RxPin ||
+                         config.auxLightPin == config.rs485TxPin || config.auxLightPin == config.rs485DePin ||
+                         (config.statusLedPin >= 0 && config.auxLightPin == config.statusLedPin);
+    if (auxLightClash) {
         Serial.printf("[Boot] aux light GPIO%d clashes with a pin already in use, disabling it\n",
                       config.auxLightPin);
     } else {
         auxLight.begin(config.auxLightPin, config.auxLightActiveLow);
         Serial.println(auxLight.isEnabled() ? "[Boot] aux light relay configured"
                                              : "[Boot] aux light relay disabled (no pin set)");
+    }
+
+    bool statusLedClash = config.statusLedPin == kBootButtonPin || config.statusLedPin == config.rs485RxPin ||
+                          config.statusLedPin == config.rs485TxPin ||
+                          config.statusLedPin == config.rs485DePin ||
+                          (config.auxLightPin >= 0 && config.statusLedPin == config.auxLightPin);
+    if (statusLedClash) {
+        Serial.printf("[Boot] status LED GPIO%d clashes with a pin already in use, disabling it\n",
+                      config.statusLedPin);
+    } else {
+        statusLed.begin(config.statusLedPin);
+        Serial.println(statusLed.isEnabled() ? "[Boot] status LED configured"
+                                              : "[Boot] status LED disabled (no pin set)");
     }
 
     mqttClient.begin(config, bus);
@@ -105,5 +141,7 @@ void loop() {
     wifiManager.loop();
     mqttClient.loop();
     webUi.loop();
+    statusLed.setState(currentLedState());
+    statusLed.loop();
     delay(5);
 }

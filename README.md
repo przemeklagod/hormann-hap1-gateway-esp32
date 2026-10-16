@@ -80,6 +80,22 @@ Setting the pin to one already used for RS485 or the BOOT button is detected
 at boot and the relay is disabled with a warning on serial, rather than
 silently clashing with it.
 
+### Optional: status LED
+
+A single LED on any free GPIO (e.g. GPIO23 on boards that have one onboard)
+gives a visual read of the gateway's state without needing a serial monitor.
+Set it in `/config` ("Status LED GPIO"); `-1` (the default) disables it. Same
+pin-clash detection as the area light relay applies.
+
+| Pattern | Meaning |
+|---|---|
+| Slow blink (800ms) | AP fallback mode, waiting for WiFi configuration |
+| Fast blink (150ms) | Joining the configured WiFi |
+| Very fast blink (80ms) | BOOT button held, counting down to factory reset |
+| Medium blink (400ms) | WiFi up, no HCP1 bus traffic in the last 2s |
+| Short flash, long pause | WiFi and bus up, but the drive reports an error |
+| Solid on | Everything normal: WiFi connected, bus reporting |
+
 ## Building and flashing
 
 ```bash

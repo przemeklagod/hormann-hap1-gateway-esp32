@@ -28,6 +28,8 @@ struct DeviceConfig {
     // then flash arbitrary firmware, which matters most in the open,
     // password-less AP fallback mode.
     String otaPassword;
+    // Onboard status LED (e.g. GPIO23 on the WROOM-32E board). -1 disables it.
+    int statusLedPin = -1;
 };
 
 class ConfigStore {

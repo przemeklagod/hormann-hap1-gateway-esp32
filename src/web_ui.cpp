@@ -75,6 +75,7 @@ button{margin-top:1.2em;font-size:1em;padding:0.6em 1em}</style></head><body>
 <label>Area light relay GPIO (-1 disables)<input name="auxLightPin" value="%AUX_LIGHT_PIN%"></label>
 <label><input name="auxLightActiveLow" type="checkbox" style="width:auto" %AUX_LIGHT_INV_CHECKED%> Relay is active-low (most cheap relay modules are)</label>
 <label>Firmware update password (empty = no auth, anyone can flash)<input name="otaPassword" type="password" value="%OTA_PASS%"></label>
+<label>Status LED GPIO (-1 disables)<input name="statusLedPin" value="%STATUS_LED_PIN%"></label>
 <button type="submit">Save &amp; restart</button>
 </form>
 <form method="POST" action="/config/reset" onsubmit="return confirm('Erase all saved WiFi/MQTT settings and restart into AP mode?');">
@@ -217,6 +218,7 @@ void WebUi::handleConfigGet() {
     page.replace("%AUX_LIGHT_PIN%", String(current.auxLightPin));
     page.replace("%AUX_LIGHT_INV_CHECKED%", current.auxLightActiveLow ? "checked" : "");
     page.replace("%OTA_PASS%", htmlEscape(current.otaPassword));
+    page.replace("%STATUS_LED_PIN%", String(current.statusLedPin));
     server.send(200, "text/html", page);
 }
 
@@ -240,6 +242,9 @@ void WebUi::handleConfigPost() {
     updated.auxLightPin = auxPinArg.length() > 0 ? auxPinArg.toInt() : -1;
     updated.auxLightActiveLow = server.hasArg("auxLightActiveLow");
     updated.otaPassword = server.arg("otaPassword");
+
+    String statusLedArg = server.arg("statusLedPin");
+    updated.statusLedPin = statusLedArg.length() > 0 ? statusLedArg.toInt() : -1;
 
     configStore.save(updated);
 
