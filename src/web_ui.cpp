@@ -5,6 +5,7 @@
 #include <WebServer.h>
 
 #include "aux_light.h"
+#include "log_buffer.h"
 #include "mqtt_client.h"
 #include "wifi_manager.h"
 
@@ -32,7 +33,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:0.2em 1em}
 <button onclick="cmd('toggle_light')">Light</button>
 <button onclick="cmd('aux_light_toggle')">Area light</button>
 </p>
-<p><a href="/config">Configuration</a> &middot; <a href="/update">Firmware update</a></p>
+<p><a href="/config">Configuration</a> &middot; <a href="/update">Firmware update</a> &middot; <a href="/logs">Logs</a></p>
 <script>
 function cmd(action){
   fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:action})});
@@ -129,6 +130,7 @@ void WebUi::begin(const DeviceConfig &config, hcp1::Bus &bus) {
     server.on("/update", HTTP_GET, [this]() { handleUpdateGet(); });
     server.on(
         "/update", HTTP_POST, [this]() { handleUpdateDone(); }, [this]() { handleUpdateUpload(); });
+    server.on("/logs", HTTP_GET, [this]() { handleLogsGet(); });
     server.begin();
 }
 
@@ -261,6 +263,12 @@ void WebUi::handleConfigReset() {
     restartAtMs_ = millis() + 1000;
 }
 
+void WebUi::handleLogsGet() {
+    // Snapshot only, not live - for that, connect with telnet to port 23
+    // (sends the same backlog, then streams new lines as they're logged).
+    server.send(200, "text/plain", logBuffer.snapshot());
+}
+
 bool WebUi::isAuthorized() {
     return config_.otaPassword.isEmpty() || server.authenticate("admin", config_.otaPassword.c_str());
 }
@@ -290,23 +298,23 @@ void WebUi::handleUpdateUpload() {
         // once the body has been fully consumed.
         updateAuthorized_ = isAuthorized();
         if (!updateAuthorized_) {
-            Serial.println("[OTA] update rejected: bad or missing credentials");
+            logBuffer.println("[OTA] update rejected: bad or missing credentials");
             return;
         }
-        Serial.printf("[OTA] update starting: %s\n", upload.filename.c_str());
+        logBuffer.printf("[OTA] update starting: %s\n", upload.filename.c_str());
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
-            Update.printError(Serial);
+            Update.printError(logBuffer);
         }
     } else if (upload.status == UPLOAD_FILE_WRITE) {
         if (updateAuthorized_ && Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-            Update.printError(Serial);
+            Update.printError(logBuffer);
         }
     } else if (upload.status == UPLOAD_FILE_END) {
         if (updateAuthorized_) {
             if (Update.end(true)) {
-                Serial.printf("[OTA] update successful: %u bytes\n", upload.totalSize);
+                logBuffer.printf("[OTA] update successful: %u bytes\n", upload.totalSize);
             } else {
-                Update.printError(Serial);
+                Update.printError(logBuffer);
             }
         }
     } else if (upload.status == UPLOAD_FILE_ABORTED) {

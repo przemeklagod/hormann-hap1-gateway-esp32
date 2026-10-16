@@ -2,6 +2,8 @@
 
 #include <WiFi.h>
 
+#include "log_buffer.h"
+
 namespace {
 constexpr uint32_t kStaConnectTimeoutMs = 15000;
 constexpr uint32_t kReconnectIntervalMs = 30000;
@@ -11,10 +13,10 @@ WifiManager wifiManager;
 
 void WifiManager::begin(const DeviceConfig &config) {
     if (config.wifiSsid.isEmpty()) {
-        Serial.println("[WiFi] no SSID configured, going straight to AP mode");
+        logBuffer.println("[WiFi] no SSID configured, going straight to AP mode");
         apMode_ = true;
     } else {
-        Serial.printf("[WiFi] connecting to '%s'...\n", config.wifiSsid.c_str());
+        logBuffer.printf("[WiFi] connecting to '%s'...\n", config.wifiSsid.c_str());
         WiFi.mode(WIFI_STA);
         WiFi.begin(config.wifiSsid.c_str(), config.wifiPassword.c_str());
 
@@ -24,9 +26,9 @@ void WifiManager::begin(const DeviceConfig &config) {
         }
         apMode_ = WiFi.status() != WL_CONNECTED;
         if (!apMode_) {
-            Serial.printf("[WiFi] connected, IP: %s\n", WiFi.localIP().toString().c_str());
+            logBuffer.printf("[WiFi] connected, IP: %s\n", WiFi.localIP().toString().c_str());
         } else {
-            Serial.println("[WiFi] connect timed out, falling back to AP mode");
+            logBuffer.println("[WiFi] connect timed out, falling back to AP mode");
         }
     }
 
@@ -39,7 +41,7 @@ void WifiManager::begin(const DeviceConfig &config) {
 
         WiFi.mode(WIFI_AP);
         WiFi.softAP(apSsid_.c_str());
-        Serial.printf("[WiFi] AP '%s' started, open http://%s/config\n", apSsid_.c_str(),
+        logBuffer.printf("[WiFi] AP '%s' started, open http://%s/config\n", apSsid_.c_str(),
                       WiFi.softAPIP().toString().c_str());
     }
 

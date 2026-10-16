@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "log_buffer.h"
+
 namespace hcp1 {
 
 // CRC-8, polynomial 0x07, init 0xF3, as used on the HCP1 bus. Verified
@@ -130,7 +132,7 @@ void Bus::receive() {
 
             if (!loggedSlaveScan_) {
                 loggedSlaveScan_ = true;
-                Serial.println("[HCP1] slave scan matched our address, answering as UAP1");
+                logBuffer.println("[HCP1] slave scan matched our address, answering as UAP1");
             }
         }
     }
@@ -174,7 +176,7 @@ void Bus::receive() {
 
             if (!loggedFirstStatusRequest_) {
                 loggedFirstStatusRequest_ = true;
-                Serial.println("[HCP1] drive is now polling us for status - bus link is up");
+                logBuffer.println("[HCP1] drive is now polling us for status - bus link is up");
             }
         }
     }
@@ -225,7 +227,7 @@ void Bus::updateCoverState() {
     }
 
     if (state_.cover != previous) {
-        Serial.printf("[HCP1] door state: %s -> %s\n", toString(previous), toString(state_.cover));
+        logBuffer.printf("[HCP1] door state: %s -> %s\n", toString(previous), toString(state_.cover));
     }
 }
 

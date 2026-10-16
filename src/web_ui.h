@@ -20,6 +20,7 @@ private:
     void handleUpdateGet();
     void handleUpdateUpload();
     void handleUpdateDone();
+    void handleLogsGet();
     bool isAuthorized();
     bool requireAuth();
 

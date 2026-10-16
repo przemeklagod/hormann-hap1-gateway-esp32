@@ -161,6 +161,25 @@ per connection for a `cover`, a light `switch`, a vent `button`, an error
 - `GET /` - status page with control buttons.
 - `GET /config` / `POST /config` - configuration form.
 - `GET /update` / `POST /update` - firmware update page / upload endpoint.
+- `GET /logs` - plain-text snapshot of the in-RAM log buffer.
+
+## Remote logging (no USB required)
+
+Every log line (boot sequence, WiFi/MQTT/bus events, OTA progress) goes
+through a small RAM ring buffer (8KB) instead of straight to `Serial`, so it
+stays available after flashing over the air, when there's no serial monitor
+to attach:
+
+- **`GET /logs`** - a point-in-time text snapshot of the buffer. Good for a
+  quick look, but you have to reload to see anything new.
+- **Telnet, port 23** - connect with any telnet client (`telnet <ip> 23`,
+  or PuTTY in raw/telnet mode) to get the same backlog immediately, followed
+  by a live stream of every new line as it's logged - the closest thing to
+  `pio device monitor` without a cable. Up to 2 telnet clients at a time; a
+  3rd connection attempt is dropped.
+
+The buffer is still mirrored to the physical `Serial` port as before, so a
+USB connection keeps working exactly the same.
 
 ## Firmware update over the web
 

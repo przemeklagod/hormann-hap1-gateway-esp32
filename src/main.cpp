@@ -3,6 +3,7 @@
 #include "aux_light.h"
 #include "config_store.h"
 #include "hcp1_protocol.h"
+#include "log_buffer.h"
 #include "mqtt_client.h"
 #include "status_led.h"
 #include "web_ui.h"
@@ -44,14 +45,14 @@ void checkFactoryResetButton() {
 
     if (bootButtonPressedAtMs == 0) {
         bootButtonPressedAtMs = millis();
-        Serial.printf("[Boot] BOOT button held - keep holding %lus for factory reset\n",
+        logBuffer.printf("[Boot] BOOT button held - keep holding %lus for factory reset\n",
                       kFactoryResetHoldMs / 1000);
         return;
     }
 
     if (!factoryResetFired && millis() - bootButtonPressedAtMs >= kFactoryResetHoldMs) {
         factoryResetFired = true;
-        Serial.println("[Boot] factory reset requested via BOOT button, clearing settings");
+        logBuffer.println("[Boot] factory reset requested via BOOT button, clearing settings");
         configStore.reset();
         delay(200);
         ESP.restart();
@@ -82,30 +83,33 @@ LedState currentLedState() {
 void setup() {
     Serial.begin(115200);
     delay(200); // give the USB-UART bridge time to enumerate before we print
-    Serial.println("\n[Boot] Hormann HCP1 Gateway starting");
+    logBuffer.println("\n[Boot] Hormann HCP1 Gateway starting");
 
     pinMode(kBootButtonPin, INPUT_PULLUP);
 
     configStore.begin();
     DeviceConfig config = configStore.load();
-    Serial.printf("[Boot] deviceId=%s rs485 rx=%d tx=%d de=%d\n", config.deviceId.c_str(),
+    logBuffer.printf("[Boot] deviceId=%s rs485 rx=%d tx=%d de=%d\n", config.deviceId.c_str(),
                   config.rs485RxPin, config.rs485TxPin, config.rs485DePin);
 
     wifiManager.begin(config);
 
+    logBuffer.begin();
+    logBuffer.println("[Boot] telnet log server listening on port 23");
+
     bus.begin(Serial2, config.rs485RxPin, config.rs485TxPin, config.rs485DePin);
     xTaskCreatePinnedToCore(busTask, "hcp1Bus", 4096, nullptr, configMAX_PRIORITIES - 1, &busTaskHandle, 1);
-    Serial.println("[Boot] HCP1 bus task started, waiting for drive traffic...");
+    logBuffer.println("[Boot] HCP1 bus task started, waiting for drive traffic...");
 
     bool auxLightClash = config.auxLightPin == kBootButtonPin || config.auxLightPin == config.rs485RxPin ||
                          config.auxLightPin == config.rs485TxPin || config.auxLightPin == config.rs485DePin ||
                          (config.statusLedPin >= 0 && config.auxLightPin == config.statusLedPin);
     if (auxLightClash) {
-        Serial.printf("[Boot] aux light GPIO%d clashes with a pin already in use, disabling it\n",
+        logBuffer.printf("[Boot] aux light GPIO%d clashes with a pin already in use, disabling it\n",
                       config.auxLightPin);
     } else {
         auxLight.begin(config.auxLightPin, config.auxLightActiveLow);
-        Serial.println(auxLight.isEnabled() ? "[Boot] aux light relay configured"
+        logBuffer.println(auxLight.isEnabled() ? "[Boot] aux light relay configured"
                                              : "[Boot] aux light relay disabled (no pin set)");
     }
 
@@ -114,26 +118,26 @@ void setup() {
                           config.statusLedPin == config.rs485DePin ||
                           (config.auxLightPin >= 0 && config.statusLedPin == config.auxLightPin);
     if (statusLedClash) {
-        Serial.printf("[Boot] status LED GPIO%d clashes with a pin already in use, disabling it\n",
+        logBuffer.printf("[Boot] status LED GPIO%d clashes with a pin already in use, disabling it\n",
                       config.statusLedPin);
     } else {
         statusLed.begin(config.statusLedPin);
-        Serial.println(statusLed.isEnabled() ? "[Boot] status LED configured"
+        logBuffer.println(statusLed.isEnabled() ? "[Boot] status LED configured"
                                               : "[Boot] status LED disabled (no pin set)");
     }
 
     mqttClient.begin(config, bus);
-    Serial.println(config.mqttHost.isEmpty() ? "[Boot] MQTT disabled (no host configured)"
+    logBuffer.println(config.mqttHost.isEmpty() ? "[Boot] MQTT disabled (no host configured)"
                                               : "[Boot] MQTT client configured");
 
     webUi.begin(config, bus);
-    Serial.println("[Boot] Web server listening on port 80");
+    logBuffer.println("[Boot] Web server listening on port 80");
     if (config.otaPassword.isEmpty()) {
-        Serial.println(
+        logBuffer.println(
             "[Boot] WARNING: no OTA password set - anyone who can reach /update can flash firmware");
     }
 
-    Serial.println("[Boot] Setup complete, entering main loop");
+    logBuffer.println("[Boot] Setup complete, entering main loop");
 }
 
 void loop() {
@@ -141,6 +145,7 @@ void loop() {
     wifiManager.loop();
     mqttClient.loop();
     webUi.loop();
+    logBuffer.loop();
     statusLed.setState(currentLedState());
     statusLed.loop();
     delay(5);

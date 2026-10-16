@@ -5,6 +5,7 @@
 #include <WiFi.h>
 
 #include "aux_light.h"
+#include "log_buffer.h"
 
 namespace {
 WiFiClient wifiClient;
@@ -20,7 +21,7 @@ void onMessageTrampoline(char *topic, uint8_t *payload, unsigned int length);
 // payloads published right next to it keep working fine.
 void publishRetained(const String &topic, const String &payload) {
     if (!pubsub.publish(topic.c_str(), payload.c_str(), true)) {
-        Serial.printf("[MQTT] publish failed (%u byte payload, limit %d): %s\n", payload.length(),
+        logBuffer.printf("[MQTT] publish failed (%u byte payload, limit %d): %s\n", payload.length(),
                       MQTT_MAX_PACKET_SIZE, topic.c_str());
     }
 }
@@ -71,7 +72,7 @@ void MqttClient::reconnect() {
     String clientId = "hcpgw-" + config_.deviceId;
     String availTopic = base_ + "availability";
 
-    Serial.printf("[MQTT] connecting to %s:%u...\n", config_.mqttHost.c_str(), config_.mqttPort);
+    logBuffer.printf("[MQTT] connecting to %s:%u...\n", config_.mqttHost.c_str(), config_.mqttPort);
 
     bool ok;
     if (config_.mqttUser.isEmpty()) {
@@ -85,11 +86,11 @@ void MqttClient::reconnect() {
         // PubSubClient state codes: -4 timeout, -3 connection lost, -2 connect
         // failed (host/port unreachable), -1 disconnected, 1-5 broker refused
         // (bad protocol/id/unavailable/credentials/unauthorized).
-        Serial.printf("[MQTT] connect failed, state=%d\n", pubsub.state());
+        logBuffer.printf("[MQTT] connect failed, state=%d\n", pubsub.state());
         return;
     }
 
-    Serial.println("[MQTT] connected");
+    logBuffer.println("[MQTT] connected");
     publishRetained(availTopic, "online");
     pubsub.subscribe((base_ + "command").c_str());
     pubsub.subscribe((base_ + "command/light").c_str());
