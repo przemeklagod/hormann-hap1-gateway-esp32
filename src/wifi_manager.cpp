@@ -7,11 +7,21 @@
 namespace {
 constexpr uint32_t kStaConnectTimeoutMs = 15000;
 constexpr uint32_t kReconnectIntervalMs = 30000;
+// Plain WiFi.reconnect() doesn't recover from every disconnect state the
+// ESP32 WiFi driver can end up in. Escalate instead of retrying the same
+// thing forever: a full re-init after a couple of minutes down, a full
+// device restart if even that hasn't worked after a much longer outage -
+// this device can end up installed somewhere with no easy access to a USB
+// cable for a manual power cycle.
+constexpr uint32_t kFullReinitAfterMs = 2 * 60 * 1000;
+constexpr uint32_t kRestartAfterMs = 10 * 60 * 1000;
 }
 
 WifiManager wifiManager;
 
 void WifiManager::begin(const DeviceConfig &config) {
+    config_ = config;
+
     if (config.wifiSsid.isEmpty()) {
         logBuffer.println("[WiFi] no SSID configured, going straight to AP mode");
         apMode_ = true;
@@ -65,12 +75,31 @@ void WifiManager::loop() {
     if (wasConnected_) {
         logBuffer.println("[WiFi] connection lost, will retry");
         wasConnected_ = false;
+        disconnectedSinceMs_ = millis();
     }
 
     if (millis() - lastReconnectAttempt_ < kReconnectIntervalMs) {
         return;
     }
     lastReconnectAttempt_ = millis();
+
+    uint32_t downtimeMs = disconnectedSinceMs_ == 0 ? 0 : millis() - disconnectedSinceMs_;
+
+    if (downtimeMs >= kRestartAfterMs) {
+        logBuffer.println("[WiFi] still down after an extended outage, restarting device");
+        delay(100);
+        ESP.restart();
+        return;
+    }
+
+    if (downtimeMs >= kFullReinitAfterMs) {
+        logBuffer.println("[WiFi] still down, re-initializing WiFi from scratch");
+        WiFi.disconnect();
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(config_.wifiSsid.c_str(), config_.wifiPassword.c_str());
+        return;
+    }
+
     logBuffer.println("[WiFi] attempting to reconnect...");
     WiFi.reconnect();
 }
