@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <Update.h>
 #include <WebServer.h>
+#include <WiFi.h>
 
 #include "aux_light.h"
 #include "log_buffer.h"
@@ -48,6 +49,7 @@ function refresh(){
       '<dt>Bus valid</dt><dd>'+s.valid+'</dd>'+
       '<dt>Bus age (ms)</dt><dd>'+s.busAgeMs+'</dd>'+
       '<dt>MQTT connected</dt><dd>'+s.mqttConnected+'</dd>'+
+      '<dt>WiFi RSSI</dt><dd>'+s.wifiRssi+' dBm</dd>'+
       (s.auxLightEnabled ? '<dt>Area light</dt><dd>'+s.auxLight+'</dd>' : '');
   });
 }
@@ -159,6 +161,7 @@ void WebUi::handleApiStatus() {
     doc["valid"] = state.valid;
     doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
     doc["wifiApMode"] = wifiManager.isApMode();
+    doc["wifiRssi"] = wifiManager.isApMode() ? 0 : WiFi.RSSI();
     doc["mqttConnected"] = mqttClient.isConnected();
     doc["auxLightEnabled"] = auxLight.isEnabled();
     doc["auxLight"] = auxLight.isOn();

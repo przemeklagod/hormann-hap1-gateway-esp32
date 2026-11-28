@@ -152,8 +152,8 @@ per connection for a `cover`, a light `switch`, a vent `button`, an error
 ## HTTP API
 
 - `GET /api/status` - JSON door state (superset of the MQTT `state` topic:
-  also includes `wifiApMode` and `mqttConnected` for diagnosing connectivity
-  without a serial monitor).
+  also includes `wifiApMode`, `mqttConnected` and `wifiRssi` (dBm, 0 in AP
+  mode) for diagnosing connectivity without a serial monitor).
 - `POST /api/command` - JSON body `{"action": "open"}` or form field
   `action=open`. Valid actions: `open`, `close`, `stop` (alias for
   `impulse`), `impulse`, `toggle_light`, `vent`, `emergency_stop`,

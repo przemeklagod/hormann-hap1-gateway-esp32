@@ -45,6 +45,7 @@ void WifiManager::begin(const DeviceConfig &config) {
                       WiFi.softAPIP().toString().c_str());
     }
 
+    wasConnected_ = !apMode_;
     lastReconnectAttempt_ = millis();
 }
 
@@ -52,13 +53,25 @@ void WifiManager::loop() {
     if (apMode_) {
         return;
     }
+
     if (WiFi.status() == WL_CONNECTED) {
+        if (!wasConnected_) {
+            logBuffer.printf("[WiFi] reconnected, IP: %s\n", WiFi.localIP().toString().c_str());
+        }
+        wasConnected_ = true;
         return;
     }
+
+    if (wasConnected_) {
+        logBuffer.println("[WiFi] connection lost, will retry");
+        wasConnected_ = false;
+    }
+
     if (millis() - lastReconnectAttempt_ < kReconnectIntervalMs) {
         return;
     }
     lastReconnectAttempt_ = millis();
+    logBuffer.println("[WiFi] attempting to reconnect...");
     WiFi.reconnect();
 }
 

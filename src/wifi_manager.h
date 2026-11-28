@@ -16,6 +16,7 @@ private:
     bool apMode_ = false;
     String apSsid_;
     uint32_t lastReconnectAttempt_ = 0;
+    bool wasConnected_ = false;
 };
 
 extern WifiManager wifiManager;
