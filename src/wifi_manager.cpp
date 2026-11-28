@@ -15,6 +15,10 @@ constexpr uint32_t kReconnectIntervalMs = 30000;
 // cable for a manual power cycle.
 constexpr uint32_t kFullReinitAfterMs = 2 * 60 * 1000;
 constexpr uint32_t kRestartAfterMs = 10 * 60 * 1000;
+
+// Written from the WiFi event task, read from the main loop - logging is
+// deferred to the loop so the log buffer is only ever written from there.
+volatile uint8_t lastDisconnectReason = 0;
 }
 
 WifiManager wifiManager;
@@ -27,7 +31,15 @@ void WifiManager::begin(const DeviceConfig &config) {
         apMode_ = true;
     } else {
         logBuffer.printf("[WiFi] connecting to '%s'...\n", config.wifiSsid.c_str());
+        WiFi.onEvent(
+            [](WiFiEvent_t, WiFiEventInfo_t info) {
+                lastDisconnectReason = info.wifi_sta_disconnected.reason;
+            },
+            ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
         WiFi.mode(WIFI_STA);
+        // Modem sleep (on by default) makes the ESP32 periodically miss
+        // beacons, which some routers answer by dropping the client.
+        WiFi.setSleep(false);
         WiFi.begin(config.wifiSsid.c_str(), config.wifiPassword.c_str());
 
         uint32_t start = millis();
@@ -66,14 +78,17 @@ void WifiManager::loop() {
 
     if (WiFi.status() == WL_CONNECTED) {
         if (!wasConnected_) {
-            logBuffer.printf("[WiFi] reconnected, IP: %s\n", WiFi.localIP().toString().c_str());
+            logBuffer.printf("[WiFi] reconnected, IP: %s, RSSI %d dBm\n", WiFi.localIP().toString().c_str(),
+                             WiFi.RSSI());
         }
         wasConnected_ = true;
+        lastRssi_ = WiFi.RSSI();
         return;
     }
 
     if (wasConnected_) {
-        logBuffer.println("[WiFi] connection lost, will retry");
+        logBuffer.printf("[WiFi] connection lost (reason %u, last RSSI %d dBm), will retry\n",
+                         lastDisconnectReason, lastRssi_);
         wasConnected_ = false;
         disconnectedSinceMs_ = millis();
     }
@@ -96,6 +111,7 @@ void WifiManager::loop() {
         logBuffer.println("[WiFi] still down, re-initializing WiFi from scratch");
         WiFi.disconnect();
         WiFi.mode(WIFI_STA);
+        WiFi.setSleep(false);
         WiFi.begin(config_.wifiSsid.c_str(), config_.wifiPassword.c_str());
         return;
     }

@@ -18,6 +18,7 @@ private:
     uint32_t lastReconnectAttempt_ = 0;
     bool wasConnected_ = false;
     uint32_t disconnectedSinceMs_ = 0;
+    int8_t lastRssi_ = 0;
     DeviceConfig config_;
 };
 
