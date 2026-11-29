@@ -82,7 +82,12 @@ void WifiManager::loop() {
                              WiFi.RSSI());
         }
         wasConnected_ = true;
-        lastRssi_ = WiFi.RSSI();
+        int8_t rssi = WiFi.RSSI();
+        // Reads 0 once the driver has already dropped the link but status()
+        // hasn't caught up yet - keep the last real value for the drop log.
+        if (rssi != 0) {
+            lastRssi_ = rssi;
+        }
         return;
     }
 
