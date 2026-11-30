@@ -13,9 +13,9 @@ jobs:
         with:
           python-version: "3.x"
       - run: pip install platformio
-      - run: pio run -e esp32dev
+      - run: pio run
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ github.sha }}
-          path: .pio/build/esp32dev/firmware.bin
+          path: .pio/build/*/firmware.bin
           retention-days: 90
