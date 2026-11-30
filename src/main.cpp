@@ -104,6 +104,9 @@ void setup() {
     xTaskCreatePinnedToCore(busTask, "hcp1Bus", 4096, nullptr, configMAX_PRIORITIES - 1, &busTaskHandle, 1);
     logBuffer.println("[Boot] HCP1 bus task started, waiting for drive traffic...");
 
+#ifdef HCPGW_NO_AUX
+    logBuffer.println("[Boot] DIAGNOSTIC BUILD: aux relay disabled");
+#else
     bool auxLightClash = config.auxLightPin == kBootButtonPin || config.auxLightPin == config.rs485RxPin ||
                          config.auxLightPin == config.rs485TxPin || config.auxLightPin == config.rs485DePin ||
                          (config.statusLedPin >= 0 && config.auxLightPin == config.statusLedPin);
@@ -115,6 +118,7 @@ void setup() {
         logBuffer.println(auxLight.isEnabled() ? "[Boot] aux light relay configured"
                                              : "[Boot] aux light relay disabled (no pin set)");
     }
+#endif
 #endif
 
     bool statusLedClash = config.statusLedPin == kBootButtonPin || config.statusLedPin == config.rs485RxPin ||
