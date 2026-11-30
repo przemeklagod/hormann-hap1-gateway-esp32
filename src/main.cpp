@@ -97,8 +97,8 @@ void setup() {
     logBuffer.begin();
     logBuffer.println("[Boot] telnet log server listening on port 23");
 
-#ifdef HCPGW_WIFI_ONLY
-    logBuffer.println("[Boot] WIFI-ONLY DIAGNOSTIC BUILD: HCP1 bus, aux relay and MQTT disabled");
+#ifdef HCPGW_NO_BUS
+    logBuffer.println("[Boot] DIAGNOSTIC BUILD: HCP1 bus task and aux relay disabled");
 #else
     bus.begin(Serial2, config.rs485RxPin, config.rs485TxPin, config.rs485DePin);
     xTaskCreatePinnedToCore(busTask, "hcp1Bus", 4096, nullptr, configMAX_PRIORITIES - 1, &busTaskHandle, 1);
@@ -130,7 +130,9 @@ void setup() {
                                               : "[Boot] status LED disabled (no pin set)");
     }
 
-#ifndef HCPGW_WIFI_ONLY
+#ifdef HCPGW_NO_MQTT
+    logBuffer.println("[Boot] DIAGNOSTIC BUILD: MQTT disabled");
+#else
     mqttClient.begin(config, bus);
     logBuffer.println(config.mqttHost.isEmpty() ? "[Boot] MQTT disabled (no host configured)"
                                               : "[Boot] MQTT client configured");
@@ -149,7 +151,7 @@ void setup() {
 void loop() {
     checkFactoryResetButton();
     wifiManager.loop();
-#ifndef HCPGW_WIFI_ONLY
+#ifndef HCPGW_NO_MQTT
     mqttClient.loop();
 #endif
     webUi.loop();
