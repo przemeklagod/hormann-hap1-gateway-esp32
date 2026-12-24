@@ -162,6 +162,7 @@ void WebUi::handleApiStatus() {
     doc["busAgeMs"] = state.lastUpdateMs == 0 ? -1 : static_cast<int32_t>(millis() - state.lastUpdateMs);
     doc["wifiApMode"] = wifiManager.isApMode();
     doc["wifiRssi"] = wifiManager.isApMode() ? 0 : WiFi.RSSI();
+    doc["mac"] = WiFi.macAddress();
     doc["mqttConnected"] = mqttClient.isConnected();
     doc["auxLightEnabled"] = auxLight.isEnabled();
     doc["auxLight"] = auxLight.isOn();

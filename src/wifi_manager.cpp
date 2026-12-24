@@ -48,7 +48,8 @@ void WifiManager::begin(const DeviceConfig &config) {
         }
         apMode_ = WiFi.status() != WL_CONNECTED;
         if (!apMode_) {
-            logBuffer.printf("[WiFi] connected, IP: %s\n", WiFi.localIP().toString().c_str());
+            logBuffer.printf("[WiFi] connected, IP: %s, MAC: %s\n", WiFi.localIP().toString().c_str(),
+                             WiFi.macAddress().c_str());
         } else {
             logBuffer.println("[WiFi] connect timed out, falling back to AP mode");
         }
