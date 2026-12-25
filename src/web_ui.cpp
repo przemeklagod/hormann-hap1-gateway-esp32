@@ -58,6 +58,9 @@ refresh();
 </script></body></html>
 )HTML";
 
+// The ESP32 wifi_power_t levels, in quarter-dBm.
+constexpr int kTxPowerOptionsQdbm[] = {78, 76, 74, 68, 60, 52, 44, 34, 28, 20, 8};
+
 const char kConfigPageTemplate[] PROGMEM = R"HTML(
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -81,6 +84,7 @@ button{margin-top:1.2em;font-size:1em;padding:0.6em 1em}</style></head><body>
 <label><input name="auxLightActiveLow" type="checkbox" style="width:auto" %AUX_LIGHT_INV_CHECKED%> Relay is active-low (most cheap relay modules are)</label>
 <label>Firmware update password (empty = no auth, anyone can flash)<input name="otaPassword" type="password" value="%OTA_PASS%"></label>
 <label>Status LED GPIO (-1 disables)<input name="statusLedPin" value="%STATUS_LED_PIN%"></label>
+<label>WiFi TX power (lower it if the router keeps dropping the board)<select name="wifiTxPower" style="width:100%;padding:0.3em">%TX_POWER_OPTIONS%</select></label>
 <button type="submit">Save &amp; restart</button>
 </form>
 <form method="POST" action="/config/reset" onsubmit="return confirm('Erase all saved WiFi/MQTT settings and restart into AP mode?');">
@@ -228,6 +232,13 @@ void WebUi::handleConfigGet() {
     page.replace("%AUX_LIGHT_INV_CHECKED%", current.auxLightActiveLow ? "checked" : "");
     page.replace("%OTA_PASS%", htmlEscape(current.otaPassword));
     page.replace("%STATUS_LED_PIN%", String(current.statusLedPin));
+
+    String txOptions;
+    for (int qdbm : kTxPowerOptionsQdbm) {
+        txOptions += "<option value=\"" + String(qdbm) + "\"" + (qdbm == current.wifiTxPowerQdbm ? " selected" : "") +
+                     ">" + String(qdbm / 4.0f, 1) + " dBm" + (qdbm == 78 ? " (max, default)" : "") + "</option>";
+    }
+    page.replace("%TX_POWER_OPTIONS%", txOptions);
     server.send(200, "text/html", page);
 }
 
@@ -254,6 +265,13 @@ void WebUi::handleConfigPost() {
 
     String statusLedArg = server.arg("statusLedPin");
     updated.statusLedPin = statusLedArg.length() > 0 ? statusLedArg.toInt() : -1;
+
+    int txPower = server.arg("wifiTxPower").toInt();
+    for (int qdbm : kTxPowerOptionsQdbm) {
+        if (qdbm == txPower) {
+            updated.wifiTxPowerQdbm = txPower;
+        }
+    }
 
     configStore.save(updated);
 

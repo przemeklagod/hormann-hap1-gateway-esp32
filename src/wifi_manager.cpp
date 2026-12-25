@@ -41,6 +41,8 @@ void WifiManager::begin(const DeviceConfig &config) {
         // beacons, which some routers answer by dropping the client.
         WiFi.setSleep(false);
         WiFi.begin(config.wifiSsid.c_str(), config.wifiPassword.c_str());
+        WiFi.setTxPower(static_cast<wifi_power_t>(config.wifiTxPowerQdbm));
+        logBuffer.printf("[WiFi] TX power %.2f dBm\n", WiFi.getTxPower() / 4.0f);
 
         uint32_t start = millis();
         while (WiFi.status() != WL_CONNECTED && millis() - start < kStaConnectTimeoutMs) {
@@ -119,6 +121,7 @@ void WifiManager::loop() {
         WiFi.mode(WIFI_STA);
         WiFi.setSleep(false);
         WiFi.begin(config_.wifiSsid.c_str(), config_.wifiPassword.c_str());
+        WiFi.setTxPower(static_cast<wifi_power_t>(config_.wifiTxPowerQdbm));
         return;
     }
 

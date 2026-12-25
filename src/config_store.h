@@ -30,6 +30,9 @@ struct DeviceConfig {
     String otaPassword;
     // Onboard status LED (e.g. GPIO23 on the WROOM-32E board). -1 disables it.
     int statusLedPin = -1;
+    // WiFi TX power in quarter-dBm, i.e. an ESP32 wifi_power_t value
+    // (78 = 19.5 dBm, the ESP32 maximum and Arduino default).
+    int wifiTxPowerQdbm = 78;
 };
 
 class ConfigStore {

@@ -34,6 +34,7 @@ DeviceConfig ConfigStore::load() {
     config.auxLightActiveLow = prefs.getBool("auxLightInv", config.auxLightActiveLow);
     config.otaPassword = prefs.getString("otaPass", config.otaPassword);
     config.statusLedPin = prefs.getInt("statusLedPin", config.statusLedPin);
+    config.wifiTxPowerQdbm = prefs.getInt("txPower", config.wifiTxPowerQdbm);
     prefs.end();
     return config;
 }
@@ -55,6 +56,7 @@ void ConfigStore::save(const DeviceConfig &config) {
     prefs.putBool("auxLightInv", config.auxLightActiveLow);
     prefs.putString("otaPass", config.otaPassword);
     prefs.putInt("statusLedPin", config.statusLedPin);
+    prefs.putInt("txPower", config.wifiTxPowerQdbm);
     prefs.end();
 }
 

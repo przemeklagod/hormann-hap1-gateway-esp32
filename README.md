@@ -96,6 +96,15 @@ pin-clash detection as the area light relay applies.
 | Short flash, long pause | WiFi and bus up, but the drive reports an error |
 | Solid on | Everything normal: WiFi connected, bus reporting |
 
+### WiFi TX power
+
+`/config` has a "WiFi TX power" setting (19.5 dBm by default, the ESP32
+maximum). If the router keeps dropping the board even with a strong RSSI
+(disconnect reasons 3/4/203/209 in the log), lowering it to e.g. 15 dBm
+can help: it cuts the current spikes while transmitting, which on a weak
+supply or a board with poor antenna matching corrupt what the board sends
+while it still hears the router fine. Takes effect after Save & restart.
+
 ## Building and flashing
 
 ```bash
